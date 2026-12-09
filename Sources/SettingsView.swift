@@ -182,7 +182,7 @@ struct SitesSettingsView: View {
             .listStyle(.bordered(alternatesRowBackgrounds: true))
 
             HStack(spacing: 6) {
-                Button { editing = SiteDraft(siteID: nil, name: "", url: "") } label: {
+                Button { editing = SiteDraft(siteID: nil, name: "", url: "", searchURL: "") } label: {
                     Image(systemName: "plus")
                 }
                 .help("웹사이트 추가")
@@ -213,8 +213,8 @@ struct SitesSettingsView: View {
         }
         .padding(20)
         .sheet(item: $editing) { draft in
-            SiteEditorView(draft: draft) { name, url in
-                save(draft: draft, name: name, url: url)
+            SiteEditorView(draft: draft) { name, url, searchURL in
+                save(draft: draft, name: name, url: url, searchURL: searchURL)
             }
         }
         .alert("기본 웹사이트로 복원할까요?", isPresented: $confirmReset) {
@@ -226,15 +226,16 @@ struct SitesSettingsView: View {
     }
 
     private func edit(_ site: Site) {
-        editing = SiteDraft(siteID: site.id, name: site.name, url: site.url)
+        editing = SiteDraft(siteID: site.id, name: site.name, url: site.url, searchURL: site.searchURL ?? "")
     }
 
-    private func save(draft: SiteDraft, name: String, url: String) {
+    private func save(draft: SiteDraft, name: String, url: String, searchURL: String?) {
         if let id = draft.siteID, let index = settings.sites.firstIndex(where: { $0.id == id }) {
             settings.sites[index].name = name
             settings.sites[index].url = url
+            settings.sites[index].searchURL = searchURL
         } else {
-            let site = Site(name: name, url: url)
+            let site = Site(name: name, url: url, searchURL: searchURL)
             settings.sites.append(site)
             selection = site.id
         }
@@ -263,25 +264,35 @@ struct SiteDraft: Identifiable {
     var siteID: UUID?
     var name: String
     var url: String
+    var searchURL: String
 }
 
 struct SiteEditorView: View {
     let draft: SiteDraft
-    let onSave: (String, String) -> Void
+    /// (이름, 주소, 검색 주소 — nil 이면 자동)
+    let onSave: (String, String, String?) -> Void
     /// AppKit 시트로 띄웠을 때 닫기용 (SwiftUI 시트에서는 nil)
     var onClose: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var url: String
+    @State private var searchURL: String
 
-    init(draft: SiteDraft, onSave: @escaping (String, String) -> Void, onClose: (() -> Void)? = nil) {
+    init(draft: SiteDraft, onSave: @escaping (String, String, String?) -> Void, onClose: (() -> Void)? = nil) {
         self.draft = draft
         self.onSave = onSave
         self.onClose = onClose
         _name = State(initialValue: draft.name)
         _url = State(initialValue: draft.url)
+        _searchURL = State(initialValue: draft.searchURL)
     }
+
+    private var autoSearchTemplate: String? {
+        normalizedURL.flatMap { SiteSearch.knownTemplate(for: $0) }
+    }
+
+    private var searchURLValid: Bool { SiteSearch.isValidTemplate(searchURL) }
 
     private var normalizedURL: String? { AppSettings.normalizeURL(url) }
 
@@ -296,8 +307,21 @@ struct SiteEditorView: View {
             Form {
                 TextField("탭 이름", text: $name, prompt: Text("예: 일본어사전"))
                 TextField("주소", text: $url, prompt: Text("예: https://ja.dict.naver.com/"))
+                TextField("검색 주소", text: $searchURL,
+                          prompt: Text(autoSearchTemplate ?? "비우면 페이지의 검색창을 사용"))
             }
             .formStyle(.columns)
+
+            Text(autoSearchTemplate != nil
+                 ? "검색 주소를 비워 두면 위의 주소 형식이 자동으로 쓰입니다."
+                 : "검색 주소는 선택 사항입니다. 검색어 자리에 {query} 를 넣으세요. 예: https://example.com/search?q={query}\n비워 두면 페이지 안의 검색창을 찾아 검색합니다.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !searchURLValid {
+                Label("검색 주소는 http(s) 주소이고 {query} 를 포함해야 합니다.", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.orange)
+            }
 
             if !url.isEmpty && normalizedURL == nil {
                 Label("올바른 웹 주소가 아닙니다.", systemImage: "exclamationmark.triangle")
@@ -313,14 +337,15 @@ struct SiteEditorView: View {
                     let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
                     let finalName = trimmedName.isEmpty
                         ? (URL(string: normalized)?.host ?? normalized) : trimmedName
-                    onSave(finalName, normalized)
+                    let trimmedSearch = searchURL.trimmingCharacters(in: .whitespaces)
+                    onSave(finalName, normalized, trimmedSearch.isEmpty ? nil : trimmedSearch)
                     close()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(normalizedURL == nil)
+                .disabled(normalizedURL == nil || !searchURLValid)
             }
         }
         .padding(20)
-        .frame(width: 420)
+        .frame(width: 480)
     }
 }

@@ -37,6 +37,11 @@ macOS에 기본으로 있는 Command Line Tools(`swiftc`, `iconutil`, `codesign`
 
 ## 기능
 
+- **상단 검색창**: 툴바 가운데의 [검색할 탭 ▾] [검색어] [검색]
+  - 드롭다운 기본값은 현재 탭이며, 다른 탭을 고르고 검색하면 그 탭으로 이동해 그 사이트에서 검색합니다.
+  - 한 번 검색한 뒤에는 탭을 바꿀 때마다 검색창의 검색어로 그 탭에서도 바로 검색합니다.
+  - `⌘L` 로 검색창으로 이동. 단축키·메뉴바로 창을 열면 검색창에 바로 입력할 수 있습니다.
+  - 네이버 사전(`*.dict.naver.com`)은 검색 주소를 자동으로 알아냅니다. 다른 사이트는 웹사이트 편집에서 검색 주소(`{query}` 자리에 검색어)를 지정하거나, 비워 두면 페이지 안의 검색창을 찾아 검색합니다.
 - **세로 탭(왼쪽 사이드바)**: 사이트별 탭이 창 왼쪽에 파비콘과 함께 세로로 표시됩니다.
   - 클릭 또는 `⌘1`~`⌘9`, `⌃⇥` / `⌃⇧⇥` 로 전환, 사이드바에서 위아래 화살표로도 이동
   - 드래그로 순서 변경, 오른쪽 클릭 메뉴(새로 고침·처음 페이지·편집·주소 복사·삭제)
@@ -77,6 +82,7 @@ Sources/
   AppDelegate.swift          앱 수명주기, 메인 메뉴, 창 표시/숨김, 설정 반영
   MainWindowController.swift 사이드바+콘텐츠 분할 창, 툴바, 사이트별 WKWebView, 링크 처리
   SidebarViewController.swift 왼쪽 세로 탭 목록
+  SearchBarView.swift        상단 검색창 (탭 선택 + 검색어)
   FaviconStore.swift         탭 파비콘 받기·저장
   StatusBarController.swift  메뉴바 아이콘
   SettingsView.swift         설정 창 (SwiftUI)

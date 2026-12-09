@@ -8,7 +8,7 @@ private extension NSToolbarItem.Identifier {
     static let forward = NSToolbarItem.Identifier("forward")
     static let reload = NSToolbarItem.Identifier("reload")
     static let home = NSToolbarItem.Identifier("home")
-    static let pageTitle = NSToolbarItem.Identifier("pageTitle")
+    static let search = NSToolbarItem.Identifier("search")
 }
 
 /// 세로 탭 브라우저 레이아웃의 메인 창.
@@ -28,7 +28,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private let sidebar = SidebarViewController()
     private let container = NSView()
     private let progressBar = ProgressLine()
-    private let titleLabel = NSTextField(labelWithString: "")
+    let searchBar = SearchBarView()
+
+    // 검색 상태
+    /// 한 번이라도 검색했으면 true → 이후 탭을 바꾸면 검색창의 검색어로 그 탭에서도 검색
+    private var hasSearched = false
+    /// 탭별로 마지막에 검색한 검색어 (같은 검색어로 다시 불러오지 않기 위해)
+    private var lastSearchedQuery: [UUID: String] = [:]
+    /// 페이지가 다 열린 뒤 페이지 검색창으로 검색할 검색어 (검색 주소가 없는 사이트)
+    private var pendingFormSearch: [UUID: String] = [:]
     private var observations: [NSKeyValueObservation] = []
     private var cancellables = Set<AnyCancellable>()
 
@@ -68,7 +76,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             .sink { [weak self] sites in self?.sitesDidChange(sites) }
             .store(in: &cancellables)
 
-        FaviconStore.shared.onUpdate = { [weak self] id in self?.sidebar.refreshFavicon(for: id) }
+        FaviconStore.shared.onUpdate = { [weak self] id in
+            guard let self else { return }
+            self.sidebar.refreshFavicon(for: id)
+            self.searchBar.reload(sites: self.settings.sites, selectedID: self.searchBar.selectedSiteID)
+        }
+        searchBar.reload(sites: settings.sites, selectedID: currentSiteID)
+        searchBar.onSubmit = { [weak self] id, query in self?.submitSearch(query, in: id) }
         FaviconStore.shared.prefetch(settings.sites)
     }
 
@@ -116,12 +130,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     private func setupToolbar(in window: NSWindow) {
-        titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
-        titleLabel.lineBreakMode = .byTruncatingTail
-        titleLabel.alignment = .center
-        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        let toolbar = NSToolbar(identifier: "MainToolbar.v2")
+        let toolbar = NSToolbar(identifier: "MainToolbar.v3")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
@@ -131,7 +140,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [.toggleSidebar, .sidebarTrackingSeparator,
-         .back, .forward, .flexibleSpace, .pageTitle, .flexibleSpace, .reload, .home]
+         .back, .forward, .flexibleSpace, .search, .flexibleSpace, .reload, .home]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -155,11 +164,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case .forward: return button("앞으로", "chevron.right", #selector(goForwardPage(_:)))
         case .reload: return button("새로 고침", "arrow.clockwise", #selector(reloadPage(_:)))
         case .home: return button("처음 페이지", "house", #selector(goHome(_:)))
-        case .pageTitle:
+        case .search:
             let item = NSToolbarItem(itemIdentifier: id)
-            item.label = "페이지"
-            item.view = titleLabel
-            item.visibilityPriority = .low
+            item.label = "검색"
+            item.view = searchBar
+            item.visibilityPriority = .high
             return item
         default: return nil
         }
@@ -203,15 +212,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private func presentSiteEditor(siteID: UUID?) {
         guard let window else { return }
         let existing = siteID.flatMap { id in settings.sites.first { $0.id == id } }
-        let draft = SiteDraft(siteID: existing?.id, name: existing?.name ?? "", url: existing?.url ?? "")
+        let draft = SiteDraft(siteID: existing?.id, name: existing?.name ?? "", url: existing?.url ?? "",
+                              searchURL: existing?.searchURL ?? "")
         var hostingRef: NSViewController?
-        let editor = SiteEditorView(draft: draft, onSave: { [weak self] name, url in
+        let editor = SiteEditorView(draft: draft, onSave: { [weak self] name, url, searchURL in
             guard let self else { return }
             if let id = draft.siteID, let index = self.settings.sites.firstIndex(where: { $0.id == id }) {
                 self.settings.sites[index].name = name
                 self.settings.sites[index].url = url
+                self.settings.sites[index].searchURL = searchURL
             } else {
-                let site = Site(name: name, url: url)
+                let site = Site(name: name, url: url, searchURL: searchURL)
                 self.settings.sites.append(site)
                 DispatchQueue.main.async { self.select(siteID: site.id) }
             }
@@ -244,6 +255,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
         let selected = currentSiteID.flatMap { ids.contains($0) ? $0 : nil } ?? sites.first?.id
         sidebar.reload(sites: sites, selectedID: selected)
+        for id in lastSearchedQuery.keys where !ids.contains(id) { lastSearchedQuery[id] = nil }
+        let popupSelection = searchBar.selectedSiteID.flatMap { ids.contains($0) ? $0 : nil } ?? selected
+        searchBar.reload(sites: sites, selectedID: popupSelection)
         FaviconStore.shared.prefetch(sites)
         if let selected { select(siteID: selected) }
     }
@@ -257,11 +271,102 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         for (id, view) in webViews { view.isHidden = (id != siteID) }
 
         sidebar.setSelected(siteID)
+        searchBar.select(siteID: siteID)          // 드롭다운 = 현재 탭
         window?.title = site.name
-        updateTitle()
         observe(webView)
-        window?.makeFirstResponder(webView)
+        if !(window?.firstResponder is NSText) {    // 검색창에 입력 중이면 포커스 유지
+            window?.makeFirstResponder(webView)
+        }
         window?.toolbar?.validateVisibleItems()
+
+        // 검색한 뒤 탭을 바꾸면 그 탭에서도 같은 검색어로 검색
+        let query = searchBar.query
+        if hasSearched, !query.isEmpty, lastSearchedQuery[siteID] != query {
+            performSearch(query, in: siteID)
+        }
+    }
+
+    // MARK: - Search
+
+    /// 검색 버튼 / 엔터: 드롭다운에서 고른 탭으로 이동한 뒤 그 사이트에서 검색
+    private func submitSearch(_ query: String, in siteID: UUID) {
+        hasSearched = true
+        lastSearchedQuery[siteID] = nil   // 같은 검색어라도 직접 누르면 다시 검색
+        if currentSiteID == siteID {
+            performSearch(query, in: siteID)
+        } else {
+            select(siteID: siteID)        // select 가 검색까지 수행
+        }
+    }
+
+    private func performSearch(_ query: String, in siteID: UUID) {
+        guard let site = settings.sites.first(where: { $0.id == siteID }) else { return }
+        let webView = webView(for: site)
+        lastSearchedQuery[siteID] = query
+
+        if let template = SiteSearch.template(for: site), let url = SiteSearch.url(template: template, query: query) {
+            pendingFormSearch[siteID] = nil
+            webView.load(URLRequest(url: url))
+        } else if webView.isLoading || webView.url == nil {
+            pendingFormSearch[siteID] = query     // 페이지가 다 열리면 검색
+        } else {
+            runFormSearch(query, in: webView, siteID: siteID, retry: true)
+        }
+    }
+
+    /// 검색 주소가 없는 사이트: 페이지 안의 검색창을 찾아 검색어를 넣고 제출한다
+    private func runFormSearch(_ query: String, in webView: WKWebView, siteID: UUID, retry: Bool) {
+        let script = """
+        const selectors = [
+          'input[type=search]', 'input[role=searchbox]', 'input[role=combobox]',
+          'input[name=q]', 'input[name=query]', 'input[name=keyword]', 'input[name=search]', 'input[name=s]',
+          'input[aria-label*="검색"]', 'input[placeholder*="검색"]',
+          'input[aria-label*="earch"]', 'input[placeholder*="earch"]'
+        ];
+        const usable = el => !el.disabled && el.type !== 'hidden';
+        const visible = el => usable(el) && el.getClientRects().length > 0;
+        const find = test => {
+          for (const sel of selectors) {
+            const el = Array.from(document.querySelectorAll(sel)).find(test);
+            if (el) return el;
+          }
+          return null;
+        };
+        // 보이는 검색창 우선, 없으면 (좁은 창에서 접힌) 폼 안의 검색창
+        const input = find(visible) || find(el => usable(el) && el.form);
+        if (!input) return false;
+        input.focus();
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        setter.call(input, q);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        if (input.form) {
+          if (input.form.requestSubmit) { input.form.requestSubmit(); } else { input.form.submit(); }
+          return true;
+        }
+        for (const type of ['keydown', 'keypress', 'keyup']) {
+          input.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+        }
+        return true;
+        """
+        webView.callAsyncJavaScript(script, arguments: ["q": query], in: nil, in: .page) { [weak self] result in
+            guard let self else { return }
+            let found = (try? result.get()) as? Bool ?? false
+            if !found && retry, let site = self.settings.sites.first(where: { $0.id == siteID }),
+               let home = site.resolvedURL {
+                // 현재 페이지에 검색창이 없으면 처음 페이지를 연 뒤 다시 시도
+                self.pendingFormSearch[siteID] = query
+                webView.load(URLRequest(url: home))
+            }
+        }
+    }
+
+    /// 해당 탭이 현재 보여주는 주소 (테스트·디버그용)
+    func pageURL(of siteID: UUID) -> URL? { webViews[siteID]?.url }
+
+        /// ⌘L: 검색창으로 이동
+    @objc func focusSearchField(_ sender: Any?) {
+        searchBar.focus()
     }
 
     func selectTab(at index: Int) {
@@ -277,17 +382,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         guard !sites.isEmpty else { return }
         let current = sites.firstIndex { $0.id == currentSiteID } ?? 0
         selectTab(at: (current + delta + sites.count) % sites.count)
-    }
-
-    /// 툴바 가운데: 현재 페이지 제목 (없으면 탭 이름)
-    private func updateTitle() {
-        guard let id = currentSiteID, let site = settings.sites.first(where: { $0.id == id }) else {
-            titleLabel.stringValue = ""
-            return
-        }
-        let pageTitle = webViews[id]?.title ?? ""
-        titleLabel.stringValue = pageTitle.isEmpty ? site.name : pageTitle
-        titleLabel.toolTip = webViews[id]?.url?.absoluteString
     }
 
     // MARK: - Web views
@@ -334,9 +428,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             },
             webView.observe(\.isLoading, options: [.initial]) { [weak self] wv, _ in
                 self?.updateProgress(wv)
-            },
-            webView.observe(\.title) { [weak self] _, _ in
-                DispatchQueue.main.async { self?.updateTitle() }
             },
         ]
     }
@@ -420,8 +511,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if let site = site(for: webView), webView.url?.scheme?.hasPrefix("http") == true {
-            FaviconStore.shared.fetchIfNeeded(for: site, from: webView)
+        guard let site = site(for: webView), webView.url?.scheme?.hasPrefix("http") == true else { return }
+        FaviconStore.shared.fetchIfNeeded(for: site, from: webView)
+        if let query = pendingFormSearch.removeValue(forKey: site.id) {
+            // 페이지 스크립트가 검색창을 그릴 시간을 조금 준다
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                self?.runFormSearch(query, in: webView, siteID: site.id, retry: false)
+            }
         }
     }
 

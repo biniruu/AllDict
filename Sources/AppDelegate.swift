@@ -125,6 +125,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApp.hide(nil)
         } else {
             showMainWindow()
+            // 단축키·메뉴바로 열면 바로 검색어를 입력할 수 있게
+            mainWindowController?.focusSearchField(nil)
         }
     }
 
@@ -205,7 +207,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         viewMenu.addItem(withTitle: "축소", action: #selector(MainWindowController.zoomOut(_:)), keyEquivalent: "-")
         viewMenu.addItem(withTitle: "실제 크기", action: #selector(MainWindowController.actualSize(_:)), keyEquivalent: "0")
         viewMenu.addItem(.separator())
-        let sidebarToggle = viewMenu.addItem(withTitle: "사이드바 보기/가리기",
+        viewMenu.addItem(withTitle: "검색창으로 이동", action: #selector(MainWindowController.focusSearchField(_:)),
+                         keyEquivalent: "l")
+                let sidebarToggle = viewMenu.addItem(withTitle: "사이드바 보기/가리기",
                                              action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s")
         sidebarToggle.keyEquivalentModifierMask = [.command, .control]
                 let full = viewMenu.addItem(withTitle: "전체 화면", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")

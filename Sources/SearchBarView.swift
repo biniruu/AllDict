@@ -1,0 +1,108 @@
+import Cocoa
+
+/// 툴바 가운데의 검색 막대: [검색할 탭 ▾] [검색어 입력] [검색]
+final class SearchBarView: NSView, NSSearchFieldDelegate {
+    /// 검색 실행 (대상 탭 ID, 검색어)
+    var onSubmit: ((UUID, String) -> Void)?
+
+    let tabPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    let searchField = NSSearchField()
+    private let searchButton = NSButton(title: "검색", target: nil, action: nil)
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+
+        tabPopup.controlSize = .regular
+        tabPopup.bezelStyle = .rounded
+        tabPopup.toolTip = "검색할 탭"
+        tabPopup.setContentHuggingPriority(.required, for: .horizontal)
+        tabPopup.setContentCompressionResistancePriority(.required, for: .horizontal)
+        tabPopup.setAccessibilityLabel("검색할 탭")
+
+        searchField.placeholderString = "검색어 입력"
+        searchField.sendsWholeSearchString = true      // 엔터를 눌렀을 때만 검색
+        searchField.sendsSearchStringImmediately = false
+        searchField.target = self
+        searchField.action = #selector(searchFieldAction(_:))
+        searchField.delegate = self
+        searchField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        searchField.setAccessibilityLabel("검색어")
+
+        searchButton.bezelStyle = .rounded
+        searchButton.target = self
+        searchButton.action = #selector(submit)
+        searchButton.setContentHuggingPriority(.required, for: .horizontal)
+
+        let stack = NSStackView(views: [tabPopup, searchField, searchButton])
+        stack.orientation = .horizontal
+        stack.spacing = 6
+        stack.alignment = .centerY
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+
+        let preferred = widthAnchor.constraint(equalToConstant: 560)
+        preferred.priority = .defaultLow
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            widthAnchor.constraint(greaterThanOrEqualToConstant: 300),
+            widthAnchor.constraint(lessThanOrEqualToConstant: 680),
+            preferred,
+            searchField.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    var query: String {
+        searchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var selectedSiteID: UUID? {
+        tabPopup.selectedItem?.representedObject as? UUID
+    }
+
+    /// 탭 목록 갱신 (파비콘 포함)
+    func reload(sites: [Site], selectedID: UUID?) {
+        tabPopup.removeAllItems()
+        for site in sites {
+            let item = NSMenuItem(title: site.name, action: nil, keyEquivalent: "")
+            item.representedObject = site.id
+            if let icon = FaviconStore.shared.image(for: site)?.copy() as? NSImage {
+                icon.size = NSSize(width: 16, height: 16)
+                item.image = icon
+            }
+            tabPopup.menu?.addItem(item)
+        }
+        select(siteID: selectedID)
+    }
+
+    /// 드롭다운 선택을 바꾼다 (검색은 하지 않음)
+    func select(siteID: UUID?) {
+        guard let siteID else { return }
+        if let index = tabPopup.itemArray.firstIndex(where: { ($0.representedObject as? UUID) == siteID }) {
+            tabPopup.selectItem(at: index)
+        }
+    }
+
+    func focus() {
+        window?.makeFirstResponder(searchField)
+        searchField.currentEditor()?.selectAll(nil)
+    }
+
+    @objc private func searchFieldAction(_ sender: NSSearchField) {
+        // 지우기(x) 버튼으로 비운 경우에는 검색하지 않음
+        guard !query.isEmpty else { return }
+        submit()
+    }
+
+    @objc func submit() {
+        guard !query.isEmpty, let id = selectedSiteID else {
+            NSSound.beep()
+            return
+        }
+        onSubmit?(id, query)
+    }
+}

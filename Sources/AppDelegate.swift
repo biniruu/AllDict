@@ -3,9 +3,10 @@ import Combine
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settings = AppSettings.shared
-    private var mainWindowController: MainWindowController!
+    private(set) var mainWindowController: MainWindowController!
     private var settingsWindowController: SettingsWindowController?
-    private let statusBar = StatusBarController()
+    let statusBar = StatusBarController()
+    let searchBubble = SearchBubbleController()
     private var cancellables = Set<AnyCancellable>()
     private let sitesMenu = NSMenu(title: "사이트")
 
@@ -23,7 +24,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainWindowController = MainWindowController()
         mainWindowController.onOpenSettings = { [weak self] in self?.openSettings(nil) }
 
-        statusBar.onShowWindow = { [weak self] in self?.revealMainWindow() }
+        statusBar.onClick = { [weak self] button in self?.toggleSearchBubble(from: button) }
+        statusBar.onShowWindow = { [weak self] in self?.showMainWindow() }
+        searchBubble.onSubmit = { [weak self] id, query in
+            // 검색하면 앱을 화면 맨 앞에 띄우고 결과를 보여준다
+            self?.showMainWindow()
+            self?.mainWindowController?.search(query, in: id)
+        }
         statusBar.onSelectSite = { [weak self] id in
             self?.showMainWindow()
             self?.mainWindowController?.select(siteID: id)
@@ -68,7 +75,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.$showMenuBarIcon
             .dropFirst()
             .receive(on: RunLoop.main)
-            .sink { [weak self] visible in self?.statusBar.setVisible(visible) }
+            .sink { [weak self] visible in
+                if !visible { self?.searchBubble.close() }
+                self?.statusBar.setVisible(visible)
+            }
             .store(in: &cancellables)
 
         settings.$showDockIcon
@@ -128,7 +138,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// 메뉴바 아이콘: 창을 보이고 맨 앞으로 (이미 앞에 있으면 그대로 두고 감추지 않음)
+    /// 메뉴바 아이콘: 말풍선 검색창 (앱·창 상태와 관계없이 같은 동작, 창은 건드리지 않음)
+    func toggleSearchBubble(from button: NSStatusBarButton) {
+        guard let wc = mainWindowController else { return }
+        searchBubble.toggle(from: button, sites: settings.sites, selectedID: wc.currentSiteID,
+                            query: wc.searchBar.searchField.stringValue)
+    }
+
+    /// 단축키로 열 때: 창을 보이고 맨 앞으로, 검색창에 바로 입력
     func revealMainWindow() {
         showMainWindow()
         // 단축키·메뉴바로 열면 바로 검색어를 입력할 수 있게

@@ -4,6 +4,8 @@ import Cocoa
 final class SearchBarView: NSView, NSSearchFieldDelegate {
     /// 검색 실행 (대상 탭 ID, 검색어)
     var onSubmit: ((UUID, String) -> Void)?
+    /// esc: 지정하면 검색어를 지우는 대신 이걸 실행 (말풍선 검색창 닫기)
+    var onCancel: (() -> Void)?
 
     let tabPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     let searchField = NSSearchField()
@@ -90,6 +92,14 @@ final class SearchBarView: NSView, NSSearchFieldDelegate {
     func focus() {
         window?.makeFirstResponder(searchField)
         searchField.currentEditor()?.selectAll(nil)
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if selector == #selector(NSResponder.cancelOperation(_:)), let onCancel {
+            onCancel()
+            return true
+        }
+        return false
     }
 
     @objc private func searchFieldAction(_ sender: NSSearchField) {

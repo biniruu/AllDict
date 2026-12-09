@@ -1,13 +1,16 @@
 import Cocoa
 
-/// 화면 상단 메뉴바 아이콘. 왼쪽 클릭: 창 열기/숨기기, 오른쪽 클릭: 메뉴.
+/// 화면 상단 메뉴바 아이콘. 왼쪽 클릭: 말풍선 검색창, 오른쪽 클릭: 메뉴.
 final class StatusBarController: NSObject, NSMenuDelegate {
-    /// 아이콘 클릭·"열기" 메뉴: 창을 보이고 앞으로 (이미 앞에 있어도 감추지 않음)
+    /// 아이콘 왼쪽 클릭 (말풍선 검색창 열기/닫기)
+    var onClick: ((NSStatusBarButton) -> Void)?
+    /// 메뉴의 "열기": 창을 보이고 앞으로
     var onShowWindow: (() -> Void)?
     var onSelectSite: ((UUID) -> Void)?
     var onOpenSettings: (() -> Void)?
 
     private var statusItem: NSStatusItem?
+    var button: NSStatusBarButton? { statusItem?.button }
 
     func setVisible(_ visible: Bool) {
         if visible {
@@ -38,7 +41,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         if isRightClick {
             showMenu()
         } else {
-            onShowWindow?()
+            onClick?(sender)
         }
     }
 

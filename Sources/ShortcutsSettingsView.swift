@@ -22,6 +22,17 @@ struct ShortcutsSettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
+            Section {
+                ShortcutRow("메뉴바 검색창 열기", note: "메뉴바 아이콘 클릭")
+                ShortcutRow("메뉴바 검색창 닫기", keys: ["esc"], note: "또는 바깥 클릭")
+            } header: {
+                Text("메뉴바 검색창")
+            } footer: {
+                Text("어느 앱을 쓰고 있든, AllDict 창이 열려 있든 닫혀 있든 같은 검색창이 뜹니다. 검색하면 AllDict 창이 맨 앞에 나타납니다.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
             Section("검색") {
                 ShortcutRow("검색창으로 이동", keys: ["⌘", "L"])
                 ShortcutRow("검색 실행", keys: ["↩"], note: "검색창에서")

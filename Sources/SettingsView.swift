@@ -70,7 +70,7 @@ struct GeneralSettingsView: View {
                     .disabled(settings.showMenuBarIcon && !settings.showDockIcon)
                 Toggle("Dock에 아이콘 표시", isOn: $settings.showDockIcon)
                     .disabled(settings.showDockIcon && !settings.showMenuBarIcon)
-                Text("창을 닫아도 앱은 종료되지 않고 메뉴바에서 계속 실행됩니다. 메뉴바 아이콘을 클릭하면 창이 열리고, 오른쪽 클릭하면 메뉴가 나타납니다. 두 아이콘을 모두 끌 수는 없습니다.")
+                Text("창을 닫아도 앱은 종료되지 않고 메뉴바에서 계속 실행됩니다. 메뉴바 아이콘을 클릭하면 작은 검색창이 열리고(검색하면 창이 앞에 나타남), 오른쪽 클릭하면 메뉴가 나타납니다. 두 아이콘을 모두 끌 수는 없습니다.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

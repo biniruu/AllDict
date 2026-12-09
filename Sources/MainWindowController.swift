@@ -397,6 +397,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
     }
 
+    /// 메뉴바 말풍선 검색창에서 검색: 툴바 검색창도 같은 검색어·탭으로 맞추고 검색한다
+    func search(_ query: String, in siteID: UUID) {
+        searchBar.searchField.stringValue = query
+        searchBar.select(siteID: siteID)
+        submitSearch(query, in: siteID)
+        // 결과 화면에 포커스 (툴바 검색창이 아니라)
+        if let webView = currentWebView { window?.makeFirstResponder(webView) }
+    }
+
     /// ⌘L: 검색창으로 이동
     @objc func focusSearchField(_ sender: Any?) {
         searchBar.focus()

@@ -1,0 +1,84 @@
+# AllDict — macOS 사전 앱
+
+지정한 웹사이트들을 **탭**으로 보여주는 macOS 네이티브 앱입니다. 브라우저가 아니라, 정해진 사이트만 앱처럼 띄웁니다.
+
+기본 탭:
+
+| 탭 | 주소 |
+|---|---|
+| 국어사전 | https://ko.dict.naver.com/ |
+| 영어사전 | https://en.dict.naver.com/ |
+| 영영사전 | https://english.dict.naver.com/english-dictionary |
+
+## 다운로드 및 설치
+
+1. [Releases](https://github.com/biniruu/AllDict/releases/latest) 에서 `AllDict-x.y.z.dmg` 를 내려받습니다.
+2. DMG 를 열고 **AllDict** 를 **Applications** 폴더로 끌어다 놓습니다.
+3. 처음 실행할 때 한 번 허용이 필요합니다. 이 앱은 Apple 공증(notarization)을 받지 않았기 때문에 "Apple은 'AllDict'에 악성 코드가 없음을 확인할 수 없습니다" 경고가 나옵니다.
+   - 경고 창에서 **완료**를 누른 뒤 **시스템 설정 › 개인정보 보호 및 보안** 으로 이동
+   - 아래쪽 *"AllDict이(가) 차단되었습니다"* 옆 **그래도 열기** → 암호/Touch ID 확인 → 다시 **그래도 열기**
+   - 이후로는 경고 없이 실행됩니다.
+
+요구 사항: macOS 13 Ventura 이상, Apple 실리콘·Intel 모두 지원.
+
+## 빌드
+
+macOS에 기본으로 있는 Command Line Tools(`swiftc`, `iconutil`, `codesign`)와 시스템 프레임워크(AppKit, SwiftUI, WebKit, ServiceManagement, Carbon)만 사용합니다. **외부 패키지를 내려받거나 설치하지 않습니다.**
+
+```bash
+./build.sh             # build/AllDict.app 생성 (Apple 실리콘 + Intel 유니버설)
+./build.sh --native    # 현재 Mac 아키텍처만 (더 빠름)
+./build.sh --install   # 빌드 후 /Applications 에 복사
+```
+
+로그인 시 자동 실행은 앱이 `/Applications` 에 있을 때 가장 안정적으로 동작합니다.
+
+## 기능
+
+- **탭 전환**: 툴바 가운데의 탭, `⌘1`~`⌘9`, `⌃⇥` / `⌃⇧⇥`
+- **탐색**: 뒤로 `⌘[`, 앞으로 `⌘]`, 새로 고침 `⌘R`, 처음 페이지 `⌘⇧H`, 확대/축소 `⌘+` `⌘-` `⌘0`
+- **메뉴바 상주**: 창을 닫아도(`⌘W`) 앱은 종료되지 않습니다. 메뉴바 아이콘을 클릭하면 창을 열고 닫고, 오른쪽 클릭하면 사이트 목록·설정·종료 메뉴가 열립니다.
+- **로그인 유지**: 쿠키가 저장되므로 네이버에 한 번 로그인하면 계속 유지됩니다.
+- **외부 링크**: 다른 도메인으로 가는 링크는 기본 브라우저에서 열립니다. `⌘+클릭`은 항상 기본 브라우저로 엽니다.
+
+## 설정 (`⌘,`)
+
+**일반**
+- 로그인 시 자동 실행 (시스템 설정 > 로그인 항목에 등록)
+- 앱을 실행할 때 창 열기 (끄면 메뉴바에서만 대기)
+- 메뉴바 아이콘 / Dock 아이콘 표시 (둘 중 하나는 항상 켜져 있음)
+- 단축키로 앱 열기/숨기기 + 단축키 지정 (기본값 `⌃⌥D`, 버튼을 누른 뒤 원하는 조합 입력)
+- 외부 링크를 기본 브라우저에서 열기
+- 시스템 언어와 관계없이 웹페이지를 한국어로 표시 (기본 켬, 재시작 후 적용)
+
+**웹사이트**
+- `+` 추가, `−` 삭제, `편집…`, 화살표 또는 드래그로 탭 순서 변경, 기본값으로 복원
+
+## 구조
+
+```
+Sources/
+  main.swift                 진입점
+  AppDelegate.swift          앱 수명주기, 메인 메뉴, 창 표시/숨김, 설정 반영
+  MainWindowController.swift 탭(세그먼트) + 사이트별 WKWebView, 툴바, 링크 처리
+  StatusBarController.swift  메뉴바 아이콘
+  SettingsView.swift         설정 창 (SwiftUI)
+  AppSettings.swift          설정 모델 (UserDefaults 저장)
+  HotKeyManager.swift        전역 단축키 (Carbon, 손쉬운 사용 권한 불필요)
+  HotKeyRecorder.swift       단축키 입력 버튼
+  LoginItem.swift            로그인 시 자동 실행 (SMAppService)
+  LanguagePreference.swift   웹페이지 한국어 우선 / 재시작
+Resources/Info.plist
+Scripts/make_icon.swift      앱 아이콘을 코드로 생성
+build.sh                     빌드 스크립트
+```
+
+설정 초기화: `defaults delete local.alldict.app`
+
+## 배포용 DMG 만들기
+
+```bash
+./package.sh   # dist/AllDict-<버전>.dmg 와 .sha256 생성
+```
+
+버전은 `Resources/Info.plist` 의 `CFBundleShortVersionString` 을 따릅니다.

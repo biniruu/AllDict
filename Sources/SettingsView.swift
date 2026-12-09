@@ -1,0 +1,305 @@
+import SwiftUI
+import Cocoa
+
+final class SettingsWindowController: NSWindowController, NSWindowDelegate {
+    init() {
+        let hosting = NSHostingController(rootView: SettingsView())
+        let window = NSWindow(contentViewController: hosting)
+        window.title = "설정"
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.tabbingMode = .disallowed
+        window.collectionBehavior.insert(.moveToActiveSpace)
+        super.init(window: window)
+        window.delegate = self
+        window.center()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func windowWillClose(_ notification: Notification) {
+        // 편집 중인 필드 내용 확정
+        window?.makeFirstResponder(nil)
+    }
+}
+
+struct SettingsView: View {
+    var body: some View {
+        TabView {
+            GeneralSettingsView()
+                .tabItem { Label("일반", systemImage: "gearshape") }
+            SitesSettingsView()
+                .tabItem { Label("웹사이트", systemImage: "globe") }
+        }
+        .frame(width: 560, height: 500)
+    }
+}
+
+// MARK: - 일반
+
+struct GeneralSettingsView: View {
+    @ObservedObject private var settings = AppSettings.shared
+    @ObservedObject private var hotKeys = HotKeyManager.shared
+    @State private var launchAtLogin = LoginItem.isEnabled
+    @State private var loginMessage: String?
+    private let initialPreferKorean = AppRelauncher.launchPreferKorean
+
+    var body: some View {
+        Form {
+            Section("시작") {
+                Toggle("로그인 시 자동 실행", isOn: Binding(
+                    get: { launchAtLogin },
+                    set: { setLaunchAtLogin($0) }))
+                if let loginMessage {
+                    HStack {
+                        Text(loginMessage).font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("시스템 설정 열기") { LoginItem.openSystemSettings() }
+                            .controlSize(.small)
+                    }
+                }
+                Toggle("앱을 실행할 때 창 열기", isOn: $settings.showWindowOnLaunch)
+                Text("끄면 로그인 시 창 없이 메뉴바(또는 Dock)에서만 대기합니다.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("표시") {
+                Toggle("메뉴바에 아이콘 표시", isOn: $settings.showMenuBarIcon)
+                    .disabled(settings.showMenuBarIcon && !settings.showDockIcon)
+                Toggle("Dock에 아이콘 표시", isOn: $settings.showDockIcon)
+                    .disabled(settings.showDockIcon && !settings.showMenuBarIcon)
+                Text("창을 닫아도 앱은 종료되지 않고 메뉴바에서 계속 실행됩니다. 메뉴바 아이콘을 클릭하면 창이 열리고, 오른쪽 클릭하면 메뉴가 나타납니다. 두 아이콘을 모두 끌 수는 없습니다.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Section("단축키") {
+                Toggle("단축키로 앱 열기/숨기기", isOn: $settings.hotKeyEnabled)
+                LabeledContent("단축키") {
+                    HotKeyRecorderView(hotKey: $settings.hotKey)
+                        .frame(width: 170)
+                }
+                .disabled(!settings.hotKeyEnabled)
+                if let error = hotKeys.lastError, settings.hotKeyEnabled {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.orange)
+                } else {
+                    Text("단축키 버튼을 클릭한 뒤 원하는 키 조합을 누르세요. ⌘, ⌃, ⌥ 중 하나 이상을 포함해야 합니다. (Esc: 취소)")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Section("웹페이지") {
+                Toggle("다른 사이트로 연결되는 링크는 기본 브라우저에서 열기", isOn: $settings.openExternalLinksInBrowser)
+                Toggle("시스템 언어와 관계없이 웹페이지를 한국어로 표시", isOn: $settings.preferKoreanContent)
+                if settings.preferKoreanContent != initialPreferKorean {
+                    HStack {
+                        Text("언어 변경은 앱을 다시 시작하면 적용됩니다.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("지금 다시 시작") { AppRelauncher.relaunch() }
+                            .controlSize(.small)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear(perform: refreshLoginState)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshLoginState()
+        }
+    }
+
+    private func refreshLoginState() {
+        launchAtLogin = LoginItem.isEnabled || LoginItem.requiresApproval
+        loginMessage = LoginItem.requiresApproval
+            ? "시스템 설정 > 일반 > 로그인 항목에서 허용해 주세요." : nil
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try LoginItem.setEnabled(enabled)
+            refreshLoginState()
+        } catch {
+            refreshLoginState()
+            loginMessage = "설정을 변경하지 못했습니다: \(error.localizedDescription)"
+        }
+    }
+}
+
+// MARK: - 웹사이트
+
+struct SitesSettingsView: View {
+    @ObservedObject private var settings = AppSettings.shared
+    @State private var selection: UUID?
+    @State private var editing: SiteDraft?
+    @State private var confirmReset = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("탭으로 표시할 웹사이트입니다. 목록 순서가 탭 순서가 되며, 처음 9개는 ⌘1 ~ ⌘9 로 이동할 수 있습니다.")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            List(selection: $selection) {
+                ForEach(Array(settings.sites.enumerated()), id: \.element.id) { index, site in
+                    HStack(spacing: 10) {
+                        Text(index < 9 ? "⌘\(index + 1)" : "")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(site.name)
+                            Text(site.url).font(.caption).foregroundStyle(.secondary)
+                                .lineLimit(1).truncationMode(.middle)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .tag(site.id)
+                    .contextMenu {
+                        Button("편집…") { edit(site) }
+                        Button("삭제", role: .destructive) { remove(site.id) }
+                            .disabled(settings.sites.count <= 1)
+                    }
+                }
+                .onMove { from, to in settings.sites.move(fromOffsets: from, toOffset: to) }
+            }
+            .listStyle(.bordered(alternatesRowBackgrounds: true))
+
+            HStack(spacing: 6) {
+                Button { editing = SiteDraft(siteID: nil, name: "", url: "") } label: {
+                    Image(systemName: "plus")
+                }
+                .help("웹사이트 추가")
+                Button { if let selection { remove(selection) } } label: {
+                    Image(systemName: "minus")
+                }
+                .help("선택한 웹사이트 삭제")
+                .disabled(selection == nil || settings.sites.count <= 1)
+
+                Divider().frame(height: 16)
+
+                Button { move(by: -1) } label: { Image(systemName: "arrow.up") }
+                    .help("위로 이동")
+                    .disabled(!canMove(by: -1))
+                Button { move(by: 1) } label: { Image(systemName: "arrow.down") }
+                    .help("아래로 이동")
+                    .disabled(!canMove(by: 1))
+
+                Button("편집…") {
+                    if let site = settings.sites.first(where: { $0.id == selection }) { edit(site) }
+                }
+                .disabled(selection == nil)
+
+                Spacer()
+
+                Button("기본값으로 복원") { confirmReset = true }
+            }
+        }
+        .padding(20)
+        .sheet(item: $editing) { draft in
+            SiteEditorView(draft: draft) { name, url in
+                save(draft: draft, name: name, url: url)
+            }
+        }
+        .alert("기본 웹사이트로 복원할까요?", isPresented: $confirmReset) {
+            Button("복원", role: .destructive) { settings.resetSitesToDefault(); selection = nil }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("추가한 웹사이트가 모두 삭제되고 기본 3개 사전만 남습니다.")
+        }
+    }
+
+    private func edit(_ site: Site) {
+        editing = SiteDraft(siteID: site.id, name: site.name, url: site.url)
+    }
+
+    private func save(draft: SiteDraft, name: String, url: String) {
+        if let id = draft.siteID, let index = settings.sites.firstIndex(where: { $0.id == id }) {
+            settings.sites[index].name = name
+            settings.sites[index].url = url
+        } else {
+            let site = Site(name: name, url: url)
+            settings.sites.append(site)
+            selection = site.id
+        }
+    }
+
+    private func remove(_ id: UUID) {
+        guard settings.sites.count > 1 else { return }
+        settings.sites.removeAll { $0.id == id }
+        if selection == id { selection = nil }
+    }
+
+    private func canMove(by delta: Int) -> Bool {
+        guard let index = settings.sites.firstIndex(where: { $0.id == selection }) else { return false }
+        return settings.sites.indices.contains(index + delta)
+    }
+
+    private func move(by delta: Int) {
+        guard canMove(by: delta), let index = settings.sites.firstIndex(where: { $0.id == selection }) else { return }
+        settings.sites.swapAt(index, index + delta)
+    }
+}
+
+/// 추가/편집 시트에 넘기는 값. `id` 는 시트 식별용, `siteID` 가 nil 이면 새 사이트.
+struct SiteDraft: Identifiable {
+    let id = UUID()
+    var siteID: UUID?
+    var name: String
+    var url: String
+}
+
+struct SiteEditorView: View {
+    let draft: SiteDraft
+    let onSave: (String, String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var url: String
+
+    init(draft: SiteDraft, onSave: @escaping (String, String) -> Void) {
+        self.draft = draft
+        self.onSave = onSave
+        _name = State(initialValue: draft.name)
+        _url = State(initialValue: draft.url)
+    }
+
+    private var normalizedURL: String? { AppSettings.normalizeURL(url) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(draft.siteID == nil ? "웹사이트 추가" : "웹사이트 편집").font(.headline)
+
+            Form {
+                TextField("탭 이름", text: $name, prompt: Text("예: 일본어사전"))
+                TextField("주소", text: $url, prompt: Text("예: https://ja.dict.naver.com/"))
+            }
+            .formStyle(.columns)
+
+            if !url.isEmpty && normalizedURL == nil {
+                Label("올바른 웹 주소가 아닙니다.", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+
+            HStack {
+                Spacer()
+                Button("취소", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(draft.siteID == nil ? "추가" : "저장") {
+                    guard let normalized = normalizedURL else { return }
+                    let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let finalName = trimmedName.isEmpty
+                        ? (URL(string: normalized)?.host ?? normalized) : trimmedName
+                    onSave(finalName, normalized)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(normalizedURL == nil)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+}

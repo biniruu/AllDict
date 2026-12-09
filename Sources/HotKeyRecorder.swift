@@ -74,7 +74,9 @@ final class HotKeyRecorderButton: NSButton {
         }
 
         let hasPrimaryModifier = flags.contains(.command) || flags.contains(.control) || flags.contains(.option)
-        guard hasPrimaryModifier || KeyLabel.isFunctionKey(keyCode) else {
+        // ⇧Space 는 허용 (⇧+글자는 대문자 입력을 막으므로 허용하지 않음)
+        let isShiftSpace = flags.contains(.shift) && Int(keyCode) == kVK_Space
+        guard hasPrimaryModifier || isShiftSpace || KeyLabel.isFunctionKey(keyCode) else {
             NSSound.beep()   // ⌘, ⌃, ⌥ 중 하나 이상 필요
             return
         }

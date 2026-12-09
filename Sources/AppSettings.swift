@@ -63,6 +63,13 @@ struct HotKey: Codable, Equatable {
         keyLabel: "D"
     )
 
+    /// 메뉴바 검색창 기본 단축키: ⇧Space
+    static let bubbleDefault = HotKey(
+        keyCode: UInt32(kVK_Space),
+        modifiers: UInt32(shiftKey),
+        keyLabel: "Space"
+    )
+
     var displayString: String {
         var s = ""
         if modifiers & UInt32(controlKey) != 0 { s += "⌃" }
@@ -90,6 +97,8 @@ final class AppSettings: ObservableObject {
         static let showWindowOnLaunch = "showWindowOnLaunch"
         static let hotKeyEnabled = "hotKeyEnabled"
         static let hotKey = "hotKey"
+        static let bubbleHotKeyEnabled = "bubbleHotKeyEnabled"
+        static let bubbleHotKey = "bubbleHotKey"
         static let openExternalLinksInBrowser = "openExternalLinksInBrowser"
         static let lastSelectedSiteID = "lastSelectedSiteID"
         static let preferKoreanContent = "preferKoreanContent"
@@ -116,6 +125,13 @@ final class AppSettings: ObservableObject {
     @Published var hotKey: HotKey {
         didSet { saveCodable(hotKey, forKey: Key.hotKey) }
     }
+    /// 메뉴바 말풍선 검색창을 여는 전역 단축키
+    @Published var bubbleHotKeyEnabled: Bool {
+        didSet { defaults.set(bubbleHotKeyEnabled, forKey: Key.bubbleHotKeyEnabled) }
+    }
+    @Published var bubbleHotKey: HotKey {
+        didSet { saveCodable(bubbleHotKey, forKey: Key.bubbleHotKey) }
+    }
     @Published var openExternalLinksInBrowser: Bool {
         didSet { defaults.set(openExternalLinksInBrowser, forKey: Key.openExternalLinksInBrowser) }
     }
@@ -141,6 +157,7 @@ final class AppSettings: ObservableObject {
             Key.showDockIcon: true,
             Key.showWindowOnLaunch: true,
             Key.hotKeyEnabled: false,
+            Key.bubbleHotKeyEnabled: true,
             Key.openExternalLinksInBrowser: true,
             Key.preferKoreanContent: true,
             Key.keepLoginAcrossLaunches: true,
@@ -153,6 +170,8 @@ final class AppSettings: ObservableObject {
         showWindowOnLaunch = defaults.bool(forKey: Key.showWindowOnLaunch)
         hotKeyEnabled = defaults.bool(forKey: Key.hotKeyEnabled)
         hotKey = Self.loadCodable(from: defaults, forKey: Key.hotKey) ?? .default
+        bubbleHotKeyEnabled = defaults.bool(forKey: Key.bubbleHotKeyEnabled)
+        bubbleHotKey = Self.loadCodable(from: defaults, forKey: Key.bubbleHotKey) ?? .bubbleDefault
         openExternalLinksInBrowser = defaults.bool(forKey: Key.openExternalLinksInBrowser)
         preferKoreanContent = defaults.bool(forKey: Key.preferKoreanContent)
         keepLoginAcrossLaunches = defaults.bool(forKey: Key.keepLoginAcrossLaunches)

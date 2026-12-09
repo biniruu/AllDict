@@ -67,12 +67,12 @@ final class SearchBubbleController: NSObject {
 
     // MARK: - 열기 / 닫기
 
-    func toggle(from button: NSStatusBarButton, sites: [Site], selectedID: UUID?, query: String) {
+    /// button 이 nil 이면(메뉴바 아이콘을 꺼 둔 경우) 마우스가 있는 화면 위쪽 가운데에 띄운다
+    func toggle(from button: NSStatusBarButton?, sites: [Site], selectedID: UUID?, query: String) {
         if isShown { close() } else { show(from: button, sites: sites, selectedID: selectedID, query: query) }
     }
 
-    func show(from button: NSStatusBarButton, sites: [Site], selectedID: UUID?, query: String) {
-        guard let buttonWindow = button.window else { return }
+    func show(from button: NSStatusBarButton?, sites: [Site], selectedID: UUID?, query: String) {
         anchorButton = button
 
         // 드롭다운 기본값 = 현재 탭, 검색어는 마지막 검색어(전체 선택 → 바로 덮어쓰기 가능)
@@ -80,8 +80,18 @@ final class SearchBubbleController: NSObject {
         bar.searchField.stringValue = query
 
         // 위치: 아이콘 바로 아래, 화면 밖으로 나가지 않게
-        let iconFrame = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
-        let screen = buttonWindow.screen ?? NSScreen.main
+        let iconFrame: NSRect
+        let screen: NSScreen?
+        if let button, let buttonWindow = button.window {
+            iconFrame = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
+            screen = buttonWindow.screen ?? NSScreen.main
+        } else {
+            // 아이콘이 없으면 마우스가 있는 화면의 메뉴바 아래 가운데
+            let mouse = NSEvent.mouseLocation
+            screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+            let visibleTop = screen?.visibleFrame ?? .zero
+            iconFrame = NSRect(x: visibleTop.midX - 1, y: visibleTop.maxY, width: 2, height: 0)
+        }
         let visible = screen?.visibleFrame ?? iconFrame
         var x = iconFrame.midX - Self.size.width / 2
         x = min(max(x, visible.minX + 8), visible.maxX - Self.size.width - 8)
@@ -97,7 +107,7 @@ final class SearchBubbleController: NSObject {
         panel.makeKey()
         panel.invalidateShadow()
         bar.focus()
-        button.highlight(true)
+        button?.highlight(true)
         installMonitors()
 
         // 앱이 막 앞으로 나오는 중이면 메인 창이 키 창을 다시 가져갈 수 있어서, 잠시 뒤 한 번 더 확인

@@ -39,7 +39,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusBar.setVisible(settings.showMenuBarIcon)
 
         HotKeyManager.shared.onTrigger = { [weak self] in self?.toggleMainWindow() }
-        HotKeyManager.shared.update(enabled: settings.hotKeyEnabled, hotKey: settings.hotKey)
+        HotKeyManager.shared.setHandler(.bubble) { [weak self] in self?.toggleSearchBubble() }
+        HotKeyManager.shared.update(.window, enabled: settings.hotKeyEnabled, hotKey: settings.hotKey)
+        HotKeyManager.shared.update(.bubble, enabled: settings.bubbleHotKeyEnabled, hotKey: settings.bubbleHotKey)
 
         bindSettings()
 
@@ -96,7 +98,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Publishers.CombineLatest(settings.$hotKeyEnabled, settings.$hotKey)
             .dropFirst()
             .receive(on: RunLoop.main)
-            .sink { enabled, hotKey in HotKeyManager.shared.update(enabled: enabled, hotKey: hotKey) }
+            .sink { enabled, hotKey in HotKeyManager.shared.update(.window, enabled: enabled, hotKey: hotKey) }
+            .store(in: &cancellables)
+
+        Publishers.CombineLatest(settings.$bubbleHotKeyEnabled, settings.$bubbleHotKey)
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { enabled, hotKey in HotKeyManager.shared.update(.bubble, enabled: enabled, hotKey: hotKey) }
             .store(in: &cancellables)
     }
 
@@ -138,10 +146,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// 메뉴바 아이콘: 말풍선 검색창 (앱·창 상태와 관계없이 같은 동작, 창은 건드리지 않음)
-    func toggleSearchBubble(from button: NSStatusBarButton) {
+    /// 메뉴바 아이콘·말풍선 단축키: 말풍선 검색창 (앱·창 상태와 관계없이 같은 동작, 창은 건드리지 않음)
+    /// 단축키로 열 때는 메뉴바 아이콘 아래에, 아이콘을 꺼 두었으면 화면 위쪽 가운데에 뜬다
+    func toggleSearchBubble(from button: NSStatusBarButton? = nil) {
         guard let wc = mainWindowController else { return }
-        searchBubble.toggle(from: button, sites: settings.sites, selectedID: wc.currentSiteID,
+        searchBubble.toggle(from: button ?? statusBar.button, sites: settings.sites, selectedID: wc.currentSiteID,
                             query: wc.searchBar.searchField.stringValue)
     }
 

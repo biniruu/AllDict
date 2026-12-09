@@ -76,20 +76,27 @@ struct GeneralSettingsView: View {
             }
 
             Section("단축키") {
-                Toggle("단축키로 앱 열기/숨기기", isOn: $settings.hotKeyEnabled)
-                LabeledContent("단축키") {
-                    HotKeyRecorderView(hotKey: $settings.hotKey)
-                        .frame(width: 170)
-                }
-                .disabled(!settings.hotKeyEnabled)
-                if let error = hotKeys.lastError, settings.hotKeyEnabled {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(.orange)
+                Toggle("단축키로 메뉴바 검색창 열기", isOn: $settings.bubbleHotKeyEnabled)
+                hotKeyRow(hotKey: $settings.bubbleHotKey, defaultKey: .bubbleDefault)
+                    .disabled(!settings.bubbleHotKeyEnabled)
+                if let error = hotKeys.errors[.bubble], settings.bubbleHotKeyEnabled {
+                    errorLabel(error)
                 } else {
-                    Text("단축키 버튼을 클릭한 뒤 원하는 키 조합을 누르세요. ⌘, ⌃, ⌥ 중 하나 이상을 포함해야 합니다. (Esc: 취소)")
+                    Text("어느 앱을 쓰고 있든 메뉴바 아이콘 아래에 말풍선 검색창이 뜹니다. ⇧Space 로 두면 다른 앱에서 Shift 를 누른 채 스페이스를 칠 때도 검색창이 열리니, 불편하면 다른 키로 바꾸세요.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+
+                Toggle("단축키로 앱 열기/숨기기", isOn: $settings.hotKeyEnabled)
+                hotKeyRow(hotKey: $settings.hotKey, defaultKey: .default)
+                    .disabled(!settings.hotKeyEnabled)
+                if let error = hotKeys.errors[.window], settings.hotKeyEnabled {
+                    errorLabel(error)
+                }
+
+                Text("단축키 버튼을 클릭한 뒤 원하는 키 조합을 누르세요. ⌘, ⌃, ⌥ 중 하나 이상을 포함해야 합니다(⇧Space 는 예외). Esc: 취소, 초기화: 기본 단축키로 되돌리기")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section("로그인") {
@@ -131,6 +138,25 @@ struct GeneralSettingsView: View {
         launchAtLogin = LoginItem.isEnabled || LoginItem.requiresApproval
         loginMessage = LoginItem.requiresApproval
             ? "시스템 설정 > 일반 > 로그인 항목에서 허용해 주세요." : nil
+    }
+
+    /// [단축키 버튼] [초기화]
+    private func hotKeyRow(hotKey: Binding<HotKey>, defaultKey: HotKey) -> some View {
+        LabeledContent("단축키") {
+            HStack(spacing: 8) {
+                HotKeyRecorderView(hotKey: hotKey)
+                    .frame(width: 170)
+                Button("초기화") { hotKey.wrappedValue = defaultKey }
+                    .disabled(hotKey.wrappedValue == defaultKey)
+                    .help("기본 단축키(\(defaultKey.displayString))로 되돌리기")
+            }
+        }
+    }
+
+    private func errorLabel(_ message: String) -> some View {
+        Label(message, systemImage: "exclamationmark.triangle")
+            .font(.caption).foregroundStyle(.orange)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {

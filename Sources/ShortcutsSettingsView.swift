@@ -24,6 +24,11 @@ struct ShortcutsSettingsView: View {
 
             Section {
                 ShortcutRow("메뉴바 검색창 열기", note: "메뉴바 아이콘 클릭")
+                if settings.bubbleHotKeyEnabled {
+                    ShortcutRow("메뉴바 검색창 열기/닫기 (어디서나)", keys: Self.keys(of: settings.bubbleHotKey))
+                } else {
+                    ShortcutRow("메뉴바 검색창 열기/닫기 (어디서나)", note: "꺼짐 — 일반 탭에서 켜고 키를 바꿀 수 있습니다")
+                }
                 ShortcutRow("메뉴바 검색창 닫기", keys: ["esc"], note: "또는 바깥 클릭")
             } header: {
                 Text("메뉴바 검색창")

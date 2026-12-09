@@ -28,6 +28,7 @@ struct ShortcutsSettingsView: View {
                 } else {
                     ShortcutRow("빠른 검색창 열기/닫기 (어디서나)", note: "꺼짐 — 일반 탭에서 켜고 키를 바꿀 수 있습니다")
                 }
+                ShortcutRow("검색할 탭 바꾸기", keys: ["⌘", "1~9"], note: "앱 창은 그대로")
                 ShortcutRow("검색", keys: ["↩"], note: "또는 돋보기 버튼")
                 ShortcutRow("빠른 검색창 닫기", keys: ["esc"], note: "또는 바깥 클릭")
             } header: {

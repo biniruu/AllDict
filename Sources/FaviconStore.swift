@@ -79,7 +79,8 @@ final class FaviconStore {
                              forHTTPHeaderField: "User-Agent")
             URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
                 let base = response?.url ?? pageURL
-                let html = data.flatMap { String(data: $0.prefix(200_000), encoding: .utf8) } ?? ""
+                // 앞부분만 자르면 멀티바이트 글자(한글 등) 중간이 잘릴 수 있어, 깨진 바이트는 대체 문자로 두고 읽는다
+                let html = data.map { String(decoding: $0.prefix(200_000), as: UTF8.self) } ?? ""
                 let iconURL = Self.iconURL(inHTML: html, base: base) ?? fallback
                 DispatchQueue.main.async {
                     guard let self else { return }

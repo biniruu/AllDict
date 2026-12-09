@@ -215,13 +215,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         let existing = siteID.flatMap { id in settings.sites.first { $0.id == id } }
         let draft = SiteDraft(siteID: existing?.id, name: existing?.name ?? "", url: existing?.url ?? "",
                               searchURL: existing?.searchURL ?? "")
-        var hostingRef: NSViewController?
+        weak var hostingRef: NSViewController?   // 강한 참조면 시트 ↔ 닫기 클로저가 서로 붙잡아 해제되지 않음
         let editor = SiteEditorView(draft: draft, onSave: { [weak self] name, url, searchURL in
             guard let self else { return }
             if let id = draft.siteID, let index = self.settings.sites.firstIndex(where: { $0.id == id }) {
-                self.settings.sites[index].name = name
-                self.settings.sites[index].url = url
-                self.settings.sites[index].searchURL = searchURL
+                // 한 번에 바꿔야 변경 알림(탭·메뉴 다시 그리기, 저장)이 한 번만 나간다
+                var site = self.settings.sites[index]
+                site.name = name
+                site.url = url
+                site.searchURL = searchURL
+                self.settings.sites[index] = site
             } else {
                 let site = Site(name: name, url: url, searchURL: searchURL)
                 self.settings.sites.append(site)
@@ -575,7 +578,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         showError(error, in: webView)
     }
 
+    /// 웹뷰별 마지막 자동 새로고침 시각
+    private var lastCrashReload: [ObjectIdentifier: Date] = [:]
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // 다시 불러온 직후 또 죽는 페이지는 무한히 새로 고치며 CPU 를 쓰지 않도록 자동 새로고침을 멈춘다
+        // (⌘R·탭 메뉴·검색으로 다시 불러올 수 있음)
+        let key = ObjectIdentifier(webView)
+        if let last = lastCrashReload[key], Date().timeIntervalSince(last) < 10 { return }
+        lastCrashReload[key] = Date()
         webView.reload()
     }
 

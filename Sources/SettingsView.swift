@@ -259,9 +259,12 @@ struct SitesSettingsView: View {
 
     private func save(draft: SiteDraft, name: String, url: String, searchURL: String?) {
         if let id = draft.siteID, let index = settings.sites.firstIndex(where: { $0.id == id }) {
-            settings.sites[index].name = name
-            settings.sites[index].url = url
-            settings.sites[index].searchURL = searchURL
+            // 한 번에 바꿔야 변경 알림(탭·메뉴 다시 그리기, 저장)이 한 번만 나간다
+            var site = settings.sites[index]
+            site.name = name
+            site.url = url
+            site.searchURL = searchURL
+            settings.sites[index] = site
         } else {
             let site = Site(name: name, url: url, searchURL: searchURL)
             settings.sites.append(site)

@@ -13,7 +13,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var mainWindow: NSWindow? { mainWindowController?.window }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(settings.showDockIcon ? .regular : .accessory)
+        // 창 없이 실행하면 처음부터 메뉴바에만 있는 상태 (⌘Q 로 창을 끈 것과 같음)
+        NSApp.setActivationPolicy(settings.showDockIcon && settings.showWindowOnLaunch ? .regular : .accessory)
+        isInMenuBarOnlyState = !settings.showWindowOnLaunch
         buildMainMenu()
 
         // 저장해 둔 로그인(세션 쿠키)을 먼저 복원한 뒤 페이지를 불러온다
@@ -83,7 +85,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.$showDockIcon
             .dropFirst()
             .receive(on: RunLoop.main)
-            .sink { [weak self] show in self?.applyDockIcon(show) }
+            .sink { [weak self] show in
+                // 창을 꺼 둔 상태(메뉴바에만 있음)면 Dock 은 다음에 창을 열 때 반영
+                guard let self, !self.isInMenuBarOnlyState else { return }
+                self.applyDockIcon(show)
+            }
             .store(in: &cancellables)
 
         settings.$sites
@@ -133,8 +139,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// ⌘Q 로 창을 끈 상태: Dock·⌘Tab 에 없고 메뉴바 아이콘만 남아 있음
+    private(set) var isInMenuBarOnlyState = false
+
+    /// 창을 다시 열 때: Dock·⌘Tab 에 다시 나타나게 (설정에서 Dock 아이콘을 끈 경우는 그대로 메뉴바 앱)
+    private func leaveMenuBarOnlyState() {
+        isInMenuBarOnlyState = false
+        let policy: NSApplication.ActivationPolicy = settings.showDockIcon ? .regular : .accessory
+        if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+    }
+
     func showMainWindow() {
         guard let window = mainWindow else { return }
+        leaveMenuBarOnlyState()
         if NSApp.isHidden { NSApp.unhide(nil) }
         if window.isMiniaturized { window.deminiaturize(nil) }
         activateApp()
@@ -160,13 +177,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// ⌘Q: 앱을 종료하지 않고 창만 끈다. 앱은 메뉴바에서 계속 실행된다.
+    /// ⌘Q: 앱을 종료하지 않고 창만 끈다. 앱은 메뉴바에서 계속 실행되지만, 종료한 것처럼
+    /// Dock 과 ⌘Tab 앱 전환기에서는 사라진다. (메뉴바 아이콘·빠른 검색창·단축키는 그대로 동작)
     @objc func hideAppWindows(_ sender: Any? = nil) {
         searchBubble.close()
         settingsWindowController?.window?.orderOut(nil)
         mainWindow?.orderOut(nil)
         // 이전에 쓰던 앱으로 포커스를 돌려준다
         NSApp.hide(nil)
+        isInMenuBarOnlyState = true
+        if NSApp.activationPolicy() != .accessory { NSApp.setActivationPolicy(.accessory) }
     }
 
     /// 검색창 단축키: 스팟라이트처럼 화면 위쪽 가운데에 뜨는 검색창 (앱·창 상태와 관계없이 같은 동작, 창은 건드리지 않음)
@@ -187,6 +207,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settingsWindowController == nil {
             settingsWindowController = SettingsWindowController()
         }
+        leaveMenuBarOnlyState()
+        if NSApp.isHidden { NSApp.unhide(nil) }
         activateApp()
         settingsWindowController?.showWindow(nil)
         settingsWindowController?.window?.makeKeyAndOrderFront(nil)

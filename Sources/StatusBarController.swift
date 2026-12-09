@@ -21,6 +21,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let versionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
 
     var button: NSStatusBarButton? { statusItem?.button }
+    static var iconPointSize: CGFloat = 16
     /// 테스트용
     var statusMenu: NSMenu { menu }
 
@@ -51,10 +52,13 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     func setVisible(_ visible: Bool) {
         if visible {
             guard statusItem == nil else { return }
-            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
             if let button = item.button {
-                let image = NSImage(systemSymbolName: "character.book.closed", accessibilityDescription: "사전")
-                    ?? NSImage(systemSymbolName: "book.closed", accessibilityDescription: "사전")
+                // 기본 크기는 다른 앱 아이콘보다 작아 보여서 키운다
+                let size = NSImage.SymbolConfiguration(pointSize: Self.iconPointSize, weight: .regular)
+                let image = (NSImage(systemSymbolName: "character.book.closed", accessibilityDescription: "사전")
+                    ?? NSImage(systemSymbolName: "book.closed", accessibilityDescription: "사전"))?
+                    .withSymbolConfiguration(size)
                 image?.isTemplate = true
                 button.image = image
                 button.toolTip = AppInfo.displayName

@@ -120,11 +120,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Window management
 
+    /// 앱을 맨 앞으로.
+    /// macOS 14 부터 `NSApp.activate()` 는 앞에 있는 앱이 양보해야만 동작해서, 메뉴바 검색창(앱을 활성화하지 않는
+    /// 패널)이나 단축키에서 부르면 무시된다 → 스테이지 매니저에서 다른 스테이지에 있거나 다른 앱 창 아래에 있으면
+    /// 앞으로 나오지 않았다. 다른 앱을 무시하고 활성화하고, 그래도 안 되면 앱 자신을 여는 방식으로 한 번 더 시도한다.
     private func activateApp() {
-        if #available(macOS 14.0, *) {
-            NSApp.activate()
-        } else {
-            NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard !NSApp.isActive else { return }
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = true
+            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, _ in
+                DispatchQueue.main.async { self?.mainWindow?.makeKeyAndOrderFront(nil) }
+            }
         }
     }
 

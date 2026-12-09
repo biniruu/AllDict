@@ -244,7 +244,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()   // 로그인 등 쿠키 유지
-        config.applicationNameForUserAgent = "Version/18.0 Safari/605.1.15"
+        // Safari 토큰은 사이트가 데스크톱 페이지를 주도록 유지하고, 앱 이름을 함께 밝힌다
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+        config.applicationNameForUserAgent = "Version/18.0 Safari/605.1.15 AllDict/\(version)"
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.isElementFullscreenEnabled = true
 

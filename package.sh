@@ -20,6 +20,7 @@ mkdir -p "$STAGE" "$DIST"
 ditto "$ROOT/build/$APP_NAME.app" "$STAGE/$APP_NAME.app"
 ln -s /Applications "$STAGE/Applications"
 cp "$ROOT/Resources/설치 방법.txt" "$STAGE/설치 방법.txt"
+cp "$ROOT/LICENSE" "$STAGE/LICENSE.txt"
 
 rm -f "$DMG"
 hdiutil create -volname "$APP_NAME $VERSION" -srcfolder "$STAGE" \

@@ -24,16 +24,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainWindowController = MainWindowController()
         mainWindowController.onOpenSettings = { [weak self] in self?.openSettings(nil) }
 
-        statusBar.onClick = { [weak self] button in self?.toggleSearchBubble(from: button) }
-        statusBar.onShowWindow = { [weak self] in self?.showMainWindow() }
+        // 메뉴바 아이콘 메뉴: 열기/닫기 · 설정 · 종료
+        statusBar.onToggleWindow = { [weak self] in self?.toggleMainWindow(focusSearch: false) }
+        statusBar.isWindowInFront = { [weak self] in self?.isMainWindowInFront ?? false }
         searchBubble.onSubmit = { [weak self] id, query in
             // 검색하면 앱을 화면 맨 앞에 띄우고 결과를 보여준다
             self?.showMainWindow()
             self?.mainWindowController?.search(query, in: id)
-        }
-        statusBar.onSelectSite = { [weak self] id in
-            self?.showMainWindow()
-            self?.mainWindowController?.select(siteID: id)
         }
         statusBar.onOpenSettings = { [weak self] in self?.openSettings(nil) }
         statusBar.setVisible(settings.showMenuBarIcon)
@@ -144,21 +141,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
-    func toggleMainWindow() {
-        guard let window = mainWindow else { return }
-        if NSApp.isActive && window.isVisible && window.isKeyWindow && !NSApp.isHidden {
-            // 숨기면 이전에 사용하던 앱으로 포커스가 돌아간다
-            NSApp.hide(nil)
-        } else {
+    /// 창이 지금 화면 맨 앞에 보이는지
+    var isMainWindowInFront: Bool {
+        guard let window = mainWindow else { return false }
+        return NSApp.isActive && window.isVisible && !NSApp.isHidden
+            && (window.isKeyWindow || window.isMainWindow)
+    }
+
+    /// 창 열기/닫기 전환 (메뉴바 아이콘 메뉴, 창 열기/숨기기 단축키)
+    /// - focusSearch: 열 때 툴바 검색창에 커서를 둘지 (단축키는 예, 메뉴바 메뉴는 아니오)
+    func toggleMainWindow(focusSearch: Bool = true) {
+        if isMainWindowInFront {
+            hideAppWindows()
+        } else if focusSearch {
             revealMainWindow()
+        } else {
+            showMainWindow()
         }
     }
 
-    /// 메뉴바 아이콘·말풍선 단축키: 말풍선 검색창 (앱·창 상태와 관계없이 같은 동작, 창은 건드리지 않음)
-    /// 단축키로 열 때는 메뉴바 아이콘 아래에, 아이콘을 꺼 두었으면 화면 위쪽 가운데에 뜬다
-    func toggleSearchBubble(from button: NSStatusBarButton? = nil) {
+    /// ⌘Q: 앱을 종료하지 않고 창만 끈다. 앱은 메뉴바에서 계속 실행된다.
+    @objc func hideAppWindows(_ sender: Any? = nil) {
+        searchBubble.close()
+        settingsWindowController?.window?.orderOut(nil)
+        mainWindow?.orderOut(nil)
+        // 이전에 쓰던 앱으로 포커스를 돌려준다
+        NSApp.hide(nil)
+    }
+
+    /// 검색창 단축키: 스팟라이트처럼 화면 위쪽 가운데에 뜨는 검색창 (앱·창 상태와 관계없이 같은 동작, 창은 건드리지 않음)
+    func toggleSearchBubble() {
         guard let wc = mainWindowController else { return }
-        searchBubble.toggle(from: button ?? statusBar.button, sites: settings.sites, selectedID: wc.currentSiteID,
+        searchBubble.toggle(sites: settings.sites, selectedID: wc.currentSiteID,
                             query: wc.searchBar.searchField.stringValue)
     }
 
@@ -215,7 +229,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(withTitle: "모두 보기", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "\(appName) 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        // ⌘Q 는 종료가 아니라 창 끄기 (앱은 메뉴바에 남음). 진짜 종료는 단축키 없이
+        appMenu.addItem(withTitle: "\(appName) 창 끄기", action: #selector(hideAppWindows(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "\(appName) 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         addSubmenu(appMenu, to: mainMenu)
 
         // 편집
@@ -267,7 +283,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .keyEquivalentModifierMask = [.command, .option]
         windowMenu.addItem(withTitle: "최소화", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: "확대/축소", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
-        windowMenu.addItem(withTitle: "닫기", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        // ⌘W 는 아무 동작도 하지 않는다 (창 끄기는 ⌘Q)
+        windowMenu.addItem(withTitle: "닫기", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "")
         addSubmenu(windowMenu, to: mainMenu)
         NSApp.windowsMenu = windowMenu
 

@@ -9,13 +9,13 @@ final class HotKeyManager: ObservableObject {
     enum Slot: UInt32, CaseIterable {
         /// 앱 창 열기/숨기기
         case window = 1
-        /// 메뉴바 말풍선 검색창 열기/닫기
+        /// 빠른 검색창(스팟라이트식) 열기/닫기
         case bubble = 2
 
         var title: String {
             switch self {
             case .window: return "창 열기/숨기기"
-            case .bubble: return "메뉴바 검색창"
+            case .bubble: return "빠른 검색창"
             }
         }
     }

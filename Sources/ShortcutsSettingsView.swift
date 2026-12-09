@@ -23,17 +23,17 @@ struct ShortcutsSettingsView: View {
             }
 
             Section {
-                ShortcutRow("메뉴바 검색창 열기", note: "메뉴바 아이콘 클릭")
                 if settings.bubbleHotKeyEnabled {
-                    ShortcutRow("메뉴바 검색창 열기/닫기 (어디서나)", keys: Self.keys(of: settings.bubbleHotKey))
+                    ShortcutRow("빠른 검색창 열기/닫기 (어디서나)", keys: Self.keys(of: settings.bubbleHotKey))
                 } else {
-                    ShortcutRow("메뉴바 검색창 열기/닫기 (어디서나)", note: "꺼짐 — 일반 탭에서 켜고 키를 바꿀 수 있습니다")
+                    ShortcutRow("빠른 검색창 열기/닫기 (어디서나)", note: "꺼짐 — 일반 탭에서 켜고 키를 바꿀 수 있습니다")
                 }
-                ShortcutRow("메뉴바 검색창 닫기", keys: ["esc"], note: "또는 바깥 클릭")
+                ShortcutRow("검색", keys: ["↩"], note: "또는 돋보기 버튼")
+                ShortcutRow("빠른 검색창 닫기", keys: ["esc"], note: "또는 바깥 클릭")
             } header: {
-                Text("메뉴바 검색창")
+                Text("빠른 검색창")
             } footer: {
-                Text("어느 앱을 쓰고 있든, AllDict 창이 열려 있든 닫혀 있든 같은 검색창이 뜹니다. 검색하면 AllDict 창이 맨 앞에 나타납니다.")
+                Text("스팟라이트처럼 화면 위쪽 가운데에 뜹니다. 어느 앱을 쓰고 있든, AllDict 창이 열려 있든 닫혀 있든 같은 검색창이 뜨고, 검색하면 AllDict 창이 맨 앞에 나타납니다.")
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -80,13 +80,14 @@ struct ShortcutsSettingsView: View {
 
             Section("창") {
                 ShortcutRow("AllDict 창 보기", keys: ["⌥", "⌘", "0"])
-                ShortcutRow("창 닫기", keys: ["⌘", "W"], note: "앱은 메뉴바에서 계속 실행")
+                ShortcutRow("AllDict 창 끄기", keys: ["⌘", "Q"], note: "앱은 메뉴바에서 계속 실행")
+                ShortcutRow("AllDict 창 열기/닫기", note: "메뉴바 아이콘 클릭 › 열기/닫기")
                 ShortcutRow("최소화", keys: ["⌘", "M"])
                 ShortcutRow("전체 화면", keys: ["⌃", "⌘", "F"])
                 ShortcutRow("AllDict 가리기", keys: ["⌘", "H"])
                 ShortcutRow("기타 앱 가리기", keys: ["⌥", "⌘", "H"])
                 ShortcutRow("설정 열기", keys: ["⌘", ","])
-                ShortcutRow("AllDict 종료", keys: ["⌘", "Q"])
+                ShortcutRow("AllDict 종료", note: "메뉴바 아이콘 클릭 › 종료")
             }
 
             Section("편집") {

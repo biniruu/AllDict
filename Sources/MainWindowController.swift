@@ -397,7 +397,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
     }
 
-    /// 메뉴바 말풍선 검색창에서 검색: 툴바 검색창도 같은 검색어·탭으로 맞추고 검색한다
+    /// 빠른 검색창(스팟라이트식)에서 검색: 툴바 검색창도 같은 검색어·탭으로 맞추고 검색한다
     func search(_ query: String, in siteID: UUID) {
         searchBar.searchField.stringValue = query
         searchBar.select(siteID: siteID)

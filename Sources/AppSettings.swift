@@ -63,8 +63,15 @@ struct HotKey: Codable, Equatable {
         keyLabel: "D"
     )
 
-    /// 메뉴바 검색창 기본 단축키: ⇧Space
+    /// 빠른 검색창 기본 단축키: ⌃⇧Space
     static let bubbleDefault = HotKey(
+        keyCode: UInt32(kVK_Space),
+        modifiers: UInt32(controlKey | shiftKey),
+        keyLabel: "Space"
+    )
+
+    /// 1.6.x 의 기본값 (⇧Space). 저장돼 있으면 새 기본값으로 옮긴다
+    static let legacyBubbleDefault = HotKey(
         keyCode: UInt32(kVK_Space),
         modifiers: UInt32(shiftKey),
         keyLabel: "Space"
@@ -125,7 +132,7 @@ final class AppSettings: ObservableObject {
     @Published var hotKey: HotKey {
         didSet { saveCodable(hotKey, forKey: Key.hotKey) }
     }
-    /// 메뉴바 말풍선 검색창을 여는 전역 단축키
+    /// 스팟라이트식 빠른 검색창을 여는 전역 단축키
     @Published var bubbleHotKeyEnabled: Bool {
         didSet { defaults.set(bubbleHotKeyEnabled, forKey: Key.bubbleHotKeyEnabled) }
     }
@@ -171,7 +178,14 @@ final class AppSettings: ObservableObject {
         hotKeyEnabled = defaults.bool(forKey: Key.hotKeyEnabled)
         hotKey = Self.loadCodable(from: defaults, forKey: Key.hotKey) ?? .default
         bubbleHotKeyEnabled = defaults.bool(forKey: Key.bubbleHotKeyEnabled)
-        bubbleHotKey = Self.loadCodable(from: defaults, forKey: Key.bubbleHotKey) ?? .bubbleDefault
+        let storedBubbleKey: HotKey? = Self.loadCodable(from: defaults, forKey: Key.bubbleHotKey)
+        if storedBubbleKey == .legacyBubbleDefault {
+            // 예전 기본값(⇧Space)은 새 기본값(⌃⇧Space)으로
+            defaults.removeObject(forKey: Key.bubbleHotKey)
+            bubbleHotKey = .bubbleDefault
+        } else {
+            bubbleHotKey = storedBubbleKey ?? .bubbleDefault
+        }
         openExternalLinksInBrowser = defaults.bool(forKey: Key.openExternalLinksInBrowser)
         preferKoreanContent = defaults.bool(forKey: Key.preferKoreanContent)
         keepLoginAcrossLaunches = defaults.bool(forKey: Key.keepLoginAcrossLaunches)

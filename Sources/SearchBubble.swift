@@ -1,24 +1,23 @@
 import Cocoa
 
-/// 메뉴바 아이콘 아래에 뜨는 말풍선 모양의 작은 검색창: [검색할 탭 ▾] [검색어] [검색]
+/// 스팟라이트처럼 화면 위쪽 가운데에 떠오르는 검색창: [검색할 탭 ▾] [검색어 ……] [🔍]
 ///
 /// 앱을 활성화하지 않는 패널(nonactivatingPanel)이라, 열어도 AllDict 창이 앞으로 오거나
 /// 다른 앱의 포커스를 빼앗지 않는다. 앱이 숨겨져 있거나 창이 닫혀 있어도 똑같이 뜬다.
+/// 검색하면 닫히고 onSubmit 이 불린다(앱 창을 띄우는 것은 AppDelegate 가 한다). esc 로 닫힌다.
 final class SearchBubbleController: NSObject {
-    /// 검색 실행 (대상 탭 ID, 검색어). 말풍선은 이미 닫힌 상태로 호출된다.
+    /// 검색 실행 (대상 탭 ID, 검색어). 검색창은 이미 닫힌 상태로 호출된다.
     var onSubmit: ((UUID, String) -> Void)?
 
     private let panel: BubblePanel
-    private let bar = SearchBarView()
+    private let bar = QuickSearchView()
     private let background = NSVisualEffectView()
-    private weak var anchorButton: NSStatusBarButton?
     private var monitors: [Any] = []
     private var workspaceObserver: NSObjectProtocol?
 
-    private static let arrowHeight: CGFloat = 9
-    private static let arrowWidth: CGFloat = 20
-    private static let cornerRadius: CGFloat = 12
-    private static let size = NSSize(width: 470, height: 54)
+    /// 스팟라이트 검색 막대와 비슷한 크기
+    static let size = NSSize(width: 680, height: 58)
+    private static let cornerRadius: CGFloat = 16
 
     var isShown: Bool { panel.isVisible }
 
@@ -46,15 +45,15 @@ final class SearchBubbleController: NSObject {
         background.state = .active
         background.frame = NSRect(origin: .zero, size: Self.size)
         background.autoresizingMask = [.width, .height]
+        background.maskImage = Self.roundedMask(radius: Self.cornerRadius)
         panel.contentView = background
 
         bar.translatesAutoresizingMaskIntoConstraints = false
         background.addSubview(bar)
         NSLayoutConstraint.activate([
             bar.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 12),
-            bar.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -12),
-            // 말풍선 꼬리(위쪽)를 뺀 몸통 가운데
-            bar.centerYAnchor.constraint(equalTo: background.centerYAnchor, constant: Self.arrowHeight / 2),
+            bar.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -10),
+            bar.centerYAnchor.constraint(equalTo: background.centerYAnchor),
         ])
 
         bar.onCancel = { [weak self] in self?.close() }
@@ -67,47 +66,20 @@ final class SearchBubbleController: NSObject {
 
     // MARK: - 열기 / 닫기
 
-    /// button 이 nil 이면(메뉴바 아이콘을 꺼 둔 경우) 마우스가 있는 화면 위쪽 가운데에 띄운다
-    func toggle(from button: NSStatusBarButton?, sites: [Site], selectedID: UUID?, query: String) {
-        if isShown { close() } else { show(from: button, sites: sites, selectedID: selectedID, query: query) }
+    func toggle(sites: [Site], selectedID: UUID?, query: String) {
+        if isShown { close() } else { show(sites: sites, selectedID: selectedID, query: query) }
     }
 
-    func show(from button: NSStatusBarButton?, sites: [Site], selectedID: UUID?, query: String) {
-        anchorButton = button
-
+    func show(sites: [Site], selectedID: UUID?, query: String) {
         // 드롭다운 기본값 = 현재 탭, 검색어는 마지막 검색어(전체 선택 → 바로 덮어쓰기 가능)
         bar.reload(sites: sites, selectedID: selectedID ?? sites.first?.id)
-        bar.searchField.stringValue = query
+        bar.field.stringValue = query
 
-        // 위치: 아이콘 바로 아래, 화면 밖으로 나가지 않게
-        let iconFrame: NSRect
-        let screen: NSScreen?
-        if let button, let buttonWindow = button.window {
-            iconFrame = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
-            screen = buttonWindow.screen ?? NSScreen.main
-        } else {
-            // 아이콘이 없으면 마우스가 있는 화면의 메뉴바 아래 가운데
-            let mouse = NSEvent.mouseLocation
-            screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-            let visibleTop = screen?.visibleFrame ?? .zero
-            iconFrame = NSRect(x: visibleTop.midX - 1, y: visibleTop.maxY, width: 2, height: 0)
-        }
-        let visible = screen?.visibleFrame ?? iconFrame
-        var x = iconFrame.midX - Self.size.width / 2
-        x = min(max(x, visible.minX + 8), visible.maxX - Self.size.width - 8)
-        let y = iconFrame.minY - Self.size.height - 2
-        panel.setFrame(NSRect(x: x, y: y, width: Self.size.width, height: Self.size.height), display: false)
-
-        // 말풍선 모양 (꼬리는 아이콘 가운데를 가리킴)
-        let arrowX = min(max(iconFrame.midX - x, Self.cornerRadius + Self.arrowWidth / 2),
-                         Self.size.width - Self.cornerRadius - Self.arrowWidth / 2)
-        background.maskImage = Self.bubbleMask(size: Self.size, arrowX: arrowX)
-
+        panel.setFrame(Self.frame(on: Self.activeScreen()), display: false)
         panel.orderFrontRegardless()
         panel.makeKey()
         panel.invalidateShadow()
         bar.focus()
-        button?.highlight(true)
         installMonitors()
 
         // 앱이 막 앞으로 나오는 중이면 메인 창이 키 창을 다시 가져갈 수 있어서, 잠시 뒤 한 번 더 확인
@@ -124,7 +96,23 @@ final class SearchBubbleController: NSObject {
         guard panel.isVisible else { return }
         removeMonitors()
         panel.orderOut(nil)
-        anchorButton?.highlight(false)
+    }
+
+    // MARK: - 위치 (스팟라이트 자리)
+
+    /// 마우스가 있는 화면
+    static func activeScreen() -> NSScreen? {
+        let mouse = NSEvent.mouseLocation
+        return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+    }
+
+    /// 화면 가운데, 위에서 약 1/4 지점 (스팟라이트가 뜨는 높이)
+    static func frame(on screen: NSScreen?) -> NSRect {
+        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let width = min(size.width, visible.width - 40)
+        let x = visible.midX - width / 2
+        let top = visible.maxY - visible.height * 0.22
+        return NSRect(x: x, y: top - size.height, width: width, height: size.height)
     }
 
     // MARK: - 바깥을 누르면 닫기
@@ -136,10 +124,10 @@ final class SearchBubbleController: NSObject {
                                                           handler: { [weak self] _ in self?.close() }) {
             monitors.append(global)
         }
-        // 이 앱의 다른 창(메인 창, 설정 창)을 클릭. 아이콘 클릭은 toggle 이, 드롭다운 메뉴는 그대로 둔다
+        // 이 앱의 다른 창(메인 창, 설정 창)을 클릭. 드롭다운 메뉴는 그대로 둔다
         if let local = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] event in
             guard let self, let window = event.window else { return event }
-            if window !== self.panel, window !== self.anchorButton?.window, window.level == .normal {
+            if window !== self.panel, window.level == .normal {
                 self.close()
             }
             return event
@@ -164,33 +152,151 @@ final class SearchBubbleController: NSObject {
 
     // MARK: - 모양
 
-    /// 둥근 사각형 + 위쪽 가운데 꼬리
-    private static func bubbleMask(size: NSSize, arrowX: CGFloat) -> NSImage {
-        let image = NSImage(size: size, flipped: false) { rect in
-            let body = NSRect(x: 0, y: 0, width: rect.width, height: rect.height - arrowHeight)
-            let path = NSBezierPath(roundedRect: body, xRadius: cornerRadius, yRadius: cornerRadius)
-            let tail = NSBezierPath()
-            tail.move(to: NSPoint(x: arrowX - arrowWidth / 2, y: body.maxY - 1))
-            tail.curve(to: NSPoint(x: arrowX, y: rect.height),
-                       controlPoint1: NSPoint(x: arrowX - arrowWidth / 4, y: body.maxY),
-                       controlPoint2: NSPoint(x: arrowX - 3, y: rect.height))
-            tail.curve(to: NSPoint(x: arrowX + arrowWidth / 2, y: body.maxY - 1),
-                       controlPoint1: NSPoint(x: arrowX + 3, y: rect.height),
-                       controlPoint2: NSPoint(x: arrowX + arrowWidth / 4, y: body.maxY))
-            tail.close()
-            path.append(tail)
+    /// 모서리가 둥근 사각형 (크기에 맞게 늘어나는 마스크)
+    private static func roundedMask(radius: CGFloat) -> NSImage {
+        let edge = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
             NSColor.black.setFill()
-            path.fill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
             return true
         }
-        image.capInsets = NSEdgeInsetsZero
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
         return image
     }
 
     // MARK: - 테스트용
 
-    var searchBar: SearchBarView { bar }
+    var searchBar: QuickSearchView { bar }
     var window: NSWindow { panel }
+}
+
+/// 검색창 내용: [검색할 탭 ▾] | [검색어 ……] [🔍]
+final class QuickSearchView: NSView, NSTextFieldDelegate {
+    var onSubmit: ((UUID, String) -> Void)?
+    var onCancel: (() -> Void)?
+
+    let tabPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    let field = NSTextField()
+    private let searchButton = NSButton()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+
+        tabPopup.controlSize = .large
+        tabPopup.font = .systemFont(ofSize: 15)
+        tabPopup.bezelStyle = .rounded
+        tabPopup.toolTip = "검색할 탭"
+        tabPopup.setAccessibilityLabel("검색할 탭")
+        tabPopup.setContentHuggingPriority(.required, for: .horizontal)
+        tabPopup.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        // 스팟라이트처럼 테두리 없는 큰 입력칸
+        field.placeholderString = "검색어 입력"
+        field.font = .systemFont(ofSize: 22)
+        field.isBordered = false
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.usesSingleLineMode = true
+        field.lineBreakMode = .byTruncatingTail
+        field.cell?.isScrollable = true
+        field.cell?.wraps = false
+        field.target = self
+        field.action = #selector(fieldAction(_:))
+        field.delegate = self
+        field.setAccessibilityLabel("검색어")
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        // 검색 버튼: 돋보기 아이콘
+        let config = NSImage.SymbolConfiguration(pointSize: 18, weight: .medium)
+        searchButton.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "검색")?
+            .withSymbolConfiguration(config)
+        searchButton.imagePosition = .imageOnly
+        searchButton.isBordered = false
+        searchButton.bezelStyle = .regularSquare
+        searchButton.contentTintColor = .secondaryLabelColor
+        searchButton.toolTip = "검색"
+        searchButton.setAccessibilityLabel("검색")
+        searchButton.target = self
+        searchButton.action = #selector(submit)
+        searchButton.setContentHuggingPriority(.required, for: .horizontal)
+
+        let divider = NSBox()
+        divider.boxType = .separator
+
+        let stack = NSStackView(views: [tabPopup, divider, field, searchButton])
+        stack.orientation = .horizontal
+        stack.spacing = 10
+        stack.alignment = .centerY
+        stack.setCustomSpacing(12, after: divider)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            divider.heightAnchor.constraint(equalToConstant: 26),
+            searchButton.widthAnchor.constraint(equalToConstant: 34),
+            searchButton.heightAnchor.constraint(equalToConstant: 34),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    var query: String { field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var selectedSiteID: UUID? { tabPopup.selectedItem?.representedObject as? UUID }
+
+    func reload(sites: [Site], selectedID: UUID?) {
+        tabPopup.removeAllItems()
+        for site in sites {
+            let item = NSMenuItem(title: site.name, action: nil, keyEquivalent: "")
+            item.representedObject = site.id
+            if let icon = FaviconStore.shared.image(for: site)?.copy() as? NSImage {
+                icon.size = NSSize(width: 16, height: 16)
+                item.image = icon
+            }
+            tabPopup.menu?.addItem(item)
+        }
+        select(siteID: selectedID)
+    }
+
+    func select(siteID: UUID?) {
+        guard let siteID,
+              let index = tabPopup.itemArray.firstIndex(where: { ($0.representedObject as? UUID) == siteID }) else { return }
+        tabPopup.selectItem(at: index)
+    }
+
+    func focus() {
+        window?.makeFirstResponder(field)
+        field.currentEditor()?.selectAll(nil)
+    }
+
+    /// esc → 닫기
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if selector == #selector(NSResponder.cancelOperation(_:)) {
+            onCancel?()
+            return true
+        }
+        return false
+    }
+
+    @objc private func fieldAction(_ sender: NSTextField) {
+        // 입력칸에서 포커스가 빠질 때도 action 이 올 수 있으므로 엔터일 때만
+        guard let event = NSApp.currentEvent, event.type == .keyDown,
+              event.keyCode == 36 || event.keyCode == 76 else { return }
+        submit()
+    }
+
+    @objc func submit() {
+        guard !query.isEmpty, let id = selectedSiteID else {
+            NSSound.beep()
+            return
+        }
+        onSubmit?(id, query)
+    }
 }
 
 /// 앱을 활성화하지 않고도 키 입력을 받는 패널. esc 로 닫힌다.

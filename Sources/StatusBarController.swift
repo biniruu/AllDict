@@ -1,16 +1,52 @@
 import Cocoa
 
-/// 화면 상단 메뉴바 아이콘. 왼쪽 클릭: 말풍선 검색창, 오른쪽 클릭: 메뉴.
+/// 화면 상단 메뉴바 아이콘. 클릭(왼쪽·오른쪽 모두)하면 메뉴가 열린다.
+///
+///   AllDict 열기 / AllDict 닫기   ← 창 토글
+///   AllDict 1.7.0 (13)            ← 버전 (선택 불가)
+///   ─────────
+///   설정…                ⌘,
+///   ─────────
+///   AllDict 종료
 final class StatusBarController: NSObject, NSMenuDelegate {
-    /// 아이콘 왼쪽 클릭 (말풍선 검색창 열기/닫기)
-    var onClick: ((NSStatusBarButton) -> Void)?
-    /// 메뉴의 "열기": 창을 보이고 앞으로
-    var onShowWindow: (() -> Void)?
-    var onSelectSite: ((UUID) -> Void)?
+    /// "열기/닫기" 메뉴: 창 토글
+    var onToggleWindow: (() -> Void)?
+    /// 지금 창이 화면 맨 앞에 보이는지 (메뉴 제목을 "열기"/"닫기" 로 바꾸는 데 사용)
+    var isWindowInFront: (() -> Bool)?
     var onOpenSettings: (() -> Void)?
 
     private var statusItem: NSStatusItem?
+    private let menu = NSMenu()
+    private let toggleItem = NSMenuItem(title: "", action: #selector(toggleWindow), keyEquivalent: "")
+    private let versionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+
     var button: NSStatusBarButton? { statusItem?.button }
+    /// 테스트용
+    var statusMenu: NSMenu { menu }
+
+    override init() {
+        super.init()
+        menu.delegate = self
+        menu.autoenablesItems = false
+
+        toggleItem.target = self
+        menu.addItem(toggleItem)
+        versionItem.isEnabled = false
+        menu.addItem(versionItem)
+        menu.addItem(.separator())
+
+        let settings = NSMenuItem(title: "설정…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        settings.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+        menu.addItem(settings)
+        menu.addItem(.separator())
+
+        // 진짜 종료 (⌘Q 는 창 닫기로 바뀌었으므로 단축키 없음)
+        let quit = NSMenuItem(title: "\(AppInfo.displayName) 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        quit.target = NSApp
+        menu.addItem(quit)
+        refreshItems()
+    }
 
     func setVisible(_ visible: Bool) {
         if visible {
@@ -22,10 +58,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
                 image?.isTemplate = true
                 button.image = image
                 button.toolTip = AppInfo.displayName
-                button.target = self
-                button.action = #selector(statusItemClicked(_:))
-                button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             }
+            item.menu = menu          // 클릭하면 메뉴
             statusItem = item
         } else if let item = statusItem {
             NSStatusBar.system.removeStatusItem(item)
@@ -33,58 +67,18 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         }
     }
 
-    @objc private func statusItemClicked(_ sender: NSStatusBarButton) {
-        let event = NSApp.currentEvent
-        let isRightClick = event?.type == .rightMouseUp
-            || event?.modifierFlags.contains(.control) == true
-            || event?.modifierFlags.contains(.option) == true
-        if isRightClick {
-            showMenu()
-        } else {
-            onClick?(sender)
-        }
+    func menuNeedsUpdate(_ menu: NSMenu) { refreshItems() }
+
+    private func refreshItems() {
+        let name = AppInfo.displayName
+        toggleItem.title = (isWindowInFront?() ?? false) ? "\(name) 닫기" : "\(name) 열기"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        versionItem.title = "\(name) \(version) (\(build))"
     }
 
-    private func showMenu() {
-        guard let item = statusItem else { return }
-        let menu = NSMenu()
-        menu.delegate = self
-
-        let open = NSMenuItem(title: "\(AppInfo.displayName) 열기", action: #selector(showWindow), keyEquivalent: "")
-        open.target = self
-        menu.addItem(open)
-        menu.addItem(.separator())
-
-        for site in AppSettings.shared.sites {
-            let siteItem = NSMenuItem(title: site.name, action: #selector(selectSite(_:)), keyEquivalent: "")
-            siteItem.target = self
-            siteItem.representedObject = site.id
-            menu.addItem(siteItem)
-        }
-        menu.addItem(.separator())
-
-        let settings = NSMenuItem(title: "설정…", action: #selector(openSettings), keyEquivalent: ",")
-        settings.target = self
-        menu.addItem(settings)
-        menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "\(AppInfo.displayName) 종료",
-                                action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-
-        item.menu = menu
-        item.button?.performClick(nil)
-    }
-
-    func menuDidClose(_ menu: NSMenu) {
-        // 메뉴를 붙여 두면 왼쪽 클릭도 메뉴가 열리므로 닫힌 후 해제
-        statusItem?.menu = nil
-    }
-
-    @objc private func showWindow() { onShowWindow?() }
+    @objc private func toggleWindow() { onToggleWindow?() }
     @objc private func openSettings() { onOpenSettings?() }
-
-    @objc private func selectSite(_ sender: NSMenuItem) {
-        if let id = sender.representedObject as? UUID { onSelectSite?(id) }
-    }
 }
 
 enum AppInfo {

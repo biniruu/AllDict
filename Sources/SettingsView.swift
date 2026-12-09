@@ -70,19 +70,19 @@ struct GeneralSettingsView: View {
                     .disabled(settings.showMenuBarIcon && !settings.showDockIcon)
                 Toggle("Dock에 아이콘 표시", isOn: $settings.showDockIcon)
                     .disabled(settings.showDockIcon && !settings.showMenuBarIcon)
-                Text("창을 닫아도 앱은 종료되지 않고 메뉴바에서 계속 실행됩니다. 메뉴바 아이콘을 클릭하면 작은 검색창이 열리고(검색하면 창이 앞에 나타남), 오른쪽 클릭하면 메뉴가 나타납니다. 두 아이콘을 모두 끌 수는 없습니다.")
+                Text("창을 닫아도 앱은 종료되지 않고 메뉴바에서 계속 실행됩니다. 메뉴바 아이콘을 클릭하면 창 열기/닫기·설정·종료 메뉴가 나타납니다. ⌘Q 는 앱을 종료하지 않고 창만 끕니다. 두 아이콘을 모두 끌 수는 없습니다.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Section("단축키") {
-                Toggle("단축키로 메뉴바 검색창 열기", isOn: $settings.bubbleHotKeyEnabled)
+                Toggle("단축키로 빠른 검색창 열기", isOn: $settings.bubbleHotKeyEnabled)
                 hotKeyRow(hotKey: $settings.bubbleHotKey, defaultKey: .bubbleDefault)
                     .disabled(!settings.bubbleHotKeyEnabled)
                 if let error = hotKeys.errors[.bubble], settings.bubbleHotKeyEnabled {
                     errorLabel(error)
                 } else {
-                    Text("어느 앱을 쓰고 있든 메뉴바 아이콘 아래에 말풍선 검색창이 뜹니다. ⇧Space 로 두면 다른 앱에서 Shift 를 누른 채 스페이스를 칠 때도 검색창이 열리니, 불편하면 다른 키로 바꾸세요.")
+                    Text("어느 앱을 쓰고 있든 스팟라이트처럼 화면 위쪽 가운데에 검색창이 뜹니다. 검색하면 AllDict 창이 맨 앞에 나타나고, esc 를 누르면 닫힙니다.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

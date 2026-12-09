@@ -1,17 +1,18 @@
 import Cocoa
 import WebKit
 import Combine
+import SwiftUI
 
 private extension NSToolbarItem.Identifier {
     static let back = NSToolbarItem.Identifier("back")
     static let forward = NSToolbarItem.Identifier("forward")
     static let reload = NSToolbarItem.Identifier("reload")
     static let home = NSToolbarItem.Identifier("home")
-    static let tabs = NSToolbarItem.Identifier("tabs")
-    static let settings = NSToolbarItem.Identifier("settings")
+    static let pageTitle = NSToolbarItem.Identifier("pageTitle")
 }
 
-/// 사이트별 WKWebView 를 탭(세그먼트 컨트롤)으로 전환하며 보여주는 메인 창.
+/// 세로 탭 브라우저 레이아웃의 메인 창.
+/// 왼쪽: 탭 목록 사이드바(접기 가능) / 오른쪽: 툴바 + 선택한 사이트의 WKWebView.
 final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate,
     NSToolbarItemValidation, NSMenuItemValidation, WKNavigationDelegate, WKUIDelegate {
 
@@ -20,11 +21,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private let settings = AppSettings.shared
     private var webViews: [UUID: WKWebView] = [:]
     private var loadedURLs: [UUID: String] = [:]
+    private var loadingObservations: [UUID: NSKeyValueObservation] = [:]
     private(set) var currentSiteID: UUID?
 
+    private let splitViewController = NSSplitViewController()
+    private let sidebar = SidebarViewController()
     private let container = NSView()
     private let progressBar = ProgressLine()
-    private let tabControl = NSSegmentedControl()
+    private let titleLabel = NSTextField(labelWithString: "")
     private var observations: [NSKeyValueObservation] = []
     private var cancellables = Set<AnyCancellable>()
 
@@ -34,10 +38,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1100, height: 820),
+            contentRect: NSRect(x: 0, y: 0, width: 1180, height: 820),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
-        window.minSize = NSSize(width: 480, height: 360)
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
@@ -45,15 +48,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         super.init(window: window)
 
         window.delegate = self
-        setupContent(in: window)
+        setupLayout(in: window)
         setupToolbar(in: window)
 
+        window.minSize = NSSize(width: 640, height: 400)
+        window.setContentSize(NSSize(width: 1180, height: 820))
         window.center()
         window.setFrameAutosaveName("MainWindow")
 
-        rebuildTabs(settings.sites)
+        bindSidebar()
         let initial = settings.lastSelectedSiteID.flatMap { id in settings.sites.first { $0.id == id } }
             ?? settings.sites.first
+        sidebar.reload(sites: settings.sites, selectedID: initial?.id)
         if let initial { select(siteID: initial.id) }
 
         settings.$sites
@@ -61,22 +67,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             .receive(on: RunLoop.main)
             .sink { [weak self] sites in self?.sitesDidChange(sites) }
             .store(in: &cancellables)
+
+        FaviconStore.shared.onUpdate = { [weak self] id in self?.sidebar.refreshFavicon(for: id) }
+        FaviconStore.shared.prefetch(settings.sites)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     // MARK: - Layout
 
-    private func setupContent(in window: NSWindow) {
+    private func setupLayout(in window: NSWindow) {
+        // 웹 콘텐츠 영역
+        let contentVC = NSViewController()
         let content = NSView()
         container.translatesAutoresizingMaskIntoConstraints = false
         progressBar.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(container)
         content.addSubview(progressBar)
-        window.contentView = content
-
-        // 웹 콘텐츠는 툴바 아래(안전 영역)부터 배치
-        let guide = content.safeAreaLayoutGuide
+        let guide = content.safeAreaLayoutGuide   // 툴바 아래부터
         NSLayoutConstraint.activate([
             container.topAnchor.constraint(equalTo: guide.topAnchor),
             container.leadingAnchor.constraint(equalTo: content.leadingAnchor),
@@ -86,27 +94,44 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             progressBar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             progressBar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             progressBar.heightAnchor.constraint(equalToConstant: 2),
+            content.widthAnchor.constraint(greaterThanOrEqualToConstant: 420),
         ])
+        contentVC.view = content
+
+        // 왼쪽 사이드바 (창 높이 전체, 반투명 재질)
+        let sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
+        sidebarItem.minimumThickness = 170
+        sidebarItem.maximumThickness = 340
+        sidebarItem.canCollapse = true
+        sidebarItem.allowsFullHeightLayout = true
+        sidebarItem.titlebarSeparatorStyle = .none
+
+        let contentItem = NSSplitViewItem(viewController: contentVC)
+        contentItem.titlebarSeparatorStyle = .line
+
+        splitViewController.addSplitViewItem(sidebarItem)
+        splitViewController.addSplitViewItem(contentItem)
+        splitViewController.splitView.autosaveName = "MainSplit"
+        window.contentViewController = splitViewController
     }
 
     private func setupToolbar(in window: NSWindow) {
-        tabControl.segmentStyle = .automatic
-        tabControl.trackingMode = .selectOne
-        tabControl.target = self
-        tabControl.action = #selector(tabControlChanged(_:))
-        tabControl.setContentHuggingPriority(.required, for: .horizontal)
+        titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.alignment = .center
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        let toolbar = NSToolbar(identifier: "MainToolbar")
+        let toolbar = NSToolbar(identifier: "MainToolbar.v2")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
-        toolbar.centeredItemIdentifier = .tabs
         window.toolbar = toolbar
         window.toolbarStyle = .unified
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.back, .forward, .reload, .home, .flexibleSpace, .tabs, .flexibleSpace, .settings]
+        [.toggleSidebar, .sidebarTrackingSeparator,
+         .back, .forward, .flexibleSpace, .pageTitle, .flexibleSpace, .reload, .home]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -130,11 +155,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case .forward: return button("앞으로", "chevron.right", #selector(goForwardPage(_:)))
         case .reload: return button("새로 고침", "arrow.clockwise", #selector(reloadPage(_:)))
         case .home: return button("처음 페이지", "house", #selector(goHome(_:)))
-        case .settings: return button("설정", "gearshape", #selector(openSettings(_:)))
-        case .tabs:
+        case .pageTitle:
             let item = NSToolbarItem(itemIdentifier: id)
-            item.label = "사이트"
-            item.view = tabControl
+            item.label = "페이지"
+            item.view = titleLabel
+            item.visibilityPriority = .low
             return item
         default: return nil
         }
@@ -159,20 +184,43 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
     }
 
-    // MARK: - Tabs
+    @objc func toggleTabSidebar(_ sender: Any?) {
+        splitViewController.toggleSidebar(sender)
+    }
 
-    private func rebuildTabs(_ sites: [Site]) {
-        tabControl.segmentCount = sites.count
-        for (i, site) in sites.enumerated() {
-            tabControl.setLabel(site.name, forSegment: i)
-            tabControl.setWidth(0, forSegment: i)
-            tabControl.setToolTip(site.url, forSegment: i)
-        }
-        if let id = currentSiteID, let index = sites.firstIndex(where: { $0.id == id }) {
-            tabControl.selectedSegment = index
-        }
-        tabControl.sizeToFit()
-        tabControl.invalidateIntrinsicContentSize()
+    // MARK: - Tabs (sidebar)
+
+    private func bindSidebar() {
+        sidebar.onSelect = { [weak self] id in self?.select(siteID: id) }
+        sidebar.onOpenSettings = { [weak self] in self?.onOpenSettings?() }
+        sidebar.onAddSite = { [weak self] in self?.presentSiteEditor(siteID: nil) }
+        sidebar.onEditSite = { [weak self] id in self?.presentSiteEditor(siteID: id) }
+        sidebar.onReloadSite = { [weak self] id in self?.webViews[id]?.reload() }
+        sidebar.onHomeSite = { [weak self] id in self?.loadHome(of: id) }
+    }
+
+    /// 사이드바의 + 버튼 / 편집 메뉴 → 시트로 이름·주소 입력
+    private func presentSiteEditor(siteID: UUID?) {
+        guard let window else { return }
+        let existing = siteID.flatMap { id in settings.sites.first { $0.id == id } }
+        let draft = SiteDraft(siteID: existing?.id, name: existing?.name ?? "", url: existing?.url ?? "")
+        var hostingRef: NSViewController?
+        let editor = SiteEditorView(draft: draft, onSave: { [weak self] name, url in
+            guard let self else { return }
+            if let id = draft.siteID, let index = self.settings.sites.firstIndex(where: { $0.id == id }) {
+                self.settings.sites[index].name = name
+                self.settings.sites[index].url = url
+            } else {
+                let site = Site(name: name, url: url)
+                self.settings.sites.append(site)
+                DispatchQueue.main.async { self.select(siteID: site.id) }
+            }
+        }, onClose: {
+            if let vc = hostingRef { window.contentViewController?.dismiss(vc) }
+        })
+        let hosting = NSHostingController(rootView: editor)
+        hostingRef = hosting
+        window.contentViewController?.presentAsSheet(hosting)
     }
 
     private func sitesDidChange(_ sites: [Site]) {
@@ -183,26 +231,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             webView.removeFromSuperview()
             webViews[id] = nil
             loadedURLs[id] = nil
+            loadingObservations[id] = nil
+            FaviconStore.shared.invalidate(siteID: id)
         }
-        // 주소가 바뀐 사이트는 새 주소로 이동
+        // 주소가 바뀐 사이트는 새 주소로 이동하고 아이콘을 다시 받는다
         for site in sites {
             if let webView = webViews[site.id], loadedURLs[site.id] != site.url, let url = site.resolvedURL {
                 loadedURLs[site.id] = site.url
+                FaviconStore.shared.invalidate(siteID: site.id)
                 webView.load(URLRequest(url: url))
             }
         }
-        rebuildTabs(sites)
-        if let id = currentSiteID, ids.contains(id) {
-            select(siteID: id)
-        } else if let first = sites.first {
-            select(siteID: first.id)
-        }
-    }
-
-    @objc private func tabControlChanged(_ sender: NSSegmentedControl) {
-        let index = sender.selectedSegment
-        guard settings.sites.indices.contains(index) else { return }
-        select(siteID: settings.sites[index].id)
+        let selected = currentSiteID.flatMap { ids.contains($0) ? $0 : nil } ?? sites.first?.id
+        sidebar.reload(sites: sites, selectedID: selected)
+        FaviconStore.shared.prefetch(sites)
+        if let selected { select(siteID: selected) }
     }
 
     func select(siteID: UUID) {
@@ -213,10 +256,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         let webView = webView(for: site)
         for (id, view) in webViews { view.isHidden = (id != siteID) }
 
-        if let index = settings.sites.firstIndex(where: { $0.id == siteID }) {
-            tabControl.selectedSegment = index
-        }
+        sidebar.setSelected(siteID)
         window?.title = site.name
+        updateTitle()
         observe(webView)
         window?.makeFirstResponder(webView)
         window?.toolbar?.validateVisibleItems()
@@ -235,6 +277,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         guard !sites.isEmpty else { return }
         let current = sites.firstIndex { $0.id == currentSiteID } ?? 0
         selectTab(at: (current + delta + sites.count) % sites.count)
+    }
+
+    /// 툴바 가운데: 현재 페이지 제목 (없으면 탭 이름)
+    private func updateTitle() {
+        guard let id = currentSiteID, let site = settings.sites.first(where: { $0.id == id }) else {
+            titleLabel.stringValue = ""
+            return
+        }
+        let pageTitle = webViews[id]?.title ?? ""
+        titleLabel.stringValue = pageTitle.isEmpty ? site.name : pageTitle
+        titleLabel.toolTip = webViews[id]?.url?.absoluteString
     }
 
     // MARK: - Web views
@@ -260,6 +313,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
         container.addSubview(webView)
         webViews[site.id] = webView
+        let siteID = site.id
+        loadingObservations[siteID] = webView.observe(\.isLoading) { [weak self] wv, _ in
+            let loading = wv.isLoading
+            DispatchQueue.main.async { self?.sidebar.setLoading(loading, for: siteID) }
+        }
         loadedURLs[site.id] = site.url
         if let url = site.resolvedURL {
             webView.load(URLRequest(url: url))
@@ -276,6 +334,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             },
             webView.observe(\.isLoading, options: [.initial]) { [weak self] wv, _ in
                 self?.updateProgress(wv)
+            },
+            webView.observe(\.title) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.updateTitle() }
             },
         ]
     }
@@ -303,9 +364,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     @objc func reloadPage(_ sender: Any?) { currentWebView?.reload() }
 
     @objc func goHome(_ sender: Any?) {
-        guard let id = currentSiteID, let site = settings.sites.first(where: { $0.id == id }),
-              let url = site.resolvedURL else { return }
-        currentWebView?.load(URLRequest(url: url))
+        if let id = currentSiteID { loadHome(of: id) }
+    }
+
+    private func loadHome(of id: UUID) {
+        guard let site = settings.sites.first(where: { $0.id == id }), let url = site.resolvedURL else { return }
+        webViews[id]?.load(URLRequest(url: url))
     }
 
     @objc func zoomIn(_ sender: Any?) { adjustZoom { min($0 + 0.1, 3.0) } }
@@ -355,7 +419,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         decisionHandler(.allow)
     }
 
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let site = site(for: webView), webView.url?.scheme?.hasPrefix("http") == true {
+            FaviconStore.shared.fetchIfNeeded(for: site, from: webView)
+        }
+    }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
                  withError error: Error) {
         showError(error, in: webView)
     }

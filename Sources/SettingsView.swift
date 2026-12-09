@@ -268,19 +268,26 @@ struct SiteDraft: Identifiable {
 struct SiteEditorView: View {
     let draft: SiteDraft
     let onSave: (String, String) -> Void
+    /// AppKit 시트로 띄웠을 때 닫기용 (SwiftUI 시트에서는 nil)
+    var onClose: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var url: String
 
-    init(draft: SiteDraft, onSave: @escaping (String, String) -> Void) {
+    init(draft: SiteDraft, onSave: @escaping (String, String) -> Void, onClose: (() -> Void)? = nil) {
         self.draft = draft
         self.onSave = onSave
+        self.onClose = onClose
         _name = State(initialValue: draft.name)
         _url = State(initialValue: draft.url)
     }
 
     private var normalizedURL: String? { AppSettings.normalizeURL(url) }
+
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -299,7 +306,7 @@ struct SiteEditorView: View {
 
             HStack {
                 Spacer()
-                Button("취소", role: .cancel) { dismiss() }
+                Button("취소", role: .cancel) { close() }
                     .keyboardShortcut(.cancelAction)
                 Button(draft.siteID == nil ? "추가" : "저장") {
                     guard let normalized = normalizedURL else { return }
@@ -307,7 +314,7 @@ struct SiteEditorView: View {
                     let finalName = trimmedName.isEmpty
                         ? (URL(string: normalized)?.host ?? normalized) : trimmedName
                     onSave(finalName, normalized)
-                    dismiss()
+                    close()
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(normalizedURL == nil)

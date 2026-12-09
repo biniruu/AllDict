@@ -37,7 +37,12 @@ macOS에 기본으로 있는 Command Line Tools(`swiftc`, `iconutil`, `codesign`
 
 ## 기능
 
-- **탭 전환**: 툴바 가운데의 탭, `⌘1`~`⌘9`, `⌃⇥` / `⌃⇧⇥`
+- **세로 탭(왼쪽 사이드바)**: 사이트별 탭이 창 왼쪽에 파비콘과 함께 세로로 표시됩니다.
+  - 클릭 또는 `⌘1`~`⌘9`, `⌃⇥` / `⌃⇧⇥` 로 전환, 사이드바에서 위아래 화살표로도 이동
+  - 드래그로 순서 변경, 오른쪽 클릭 메뉴(새로 고침·처음 페이지·편집·주소 복사·삭제)
+  - 하단 **+ 웹사이트 추가** 로 바로 추가, 톱니바퀴로 설정 열기
+  - 사이드바 접기/펼치기: 툴바 왼쪽 버튼 또는 `⌃⌘S`, 폭은 드래그로 조절(기억됨)
+  - 탭마다 로딩 중이면 스피너 표시
 - **탐색**: 뒤로 `⌘[`, 앞으로 `⌘]`, 새로 고침 `⌘R`, 처음 페이지 `⌘⇧H`, 확대/축소 `⌘+` `⌘-` `⌘0`
 - **메뉴바 상주**: 창을 닫아도(`⌘W`) 앱은 종료되지 않습니다. 메뉴바 아이콘을 클릭하면 창을 열고 닫고, 오른쪽 클릭하면 사이트 목록·설정·종료 메뉴가 열립니다.
 - **로그인 유지**: 한 번 로그인하면 앱을 종료했다 다시 실행해도 로그인이 유지됩니다. 사이트의 ‘로그인 상태 유지’를 선택하지 않아도 됩니다. (설정에서 끌 수 있음)
@@ -70,7 +75,9 @@ macOS에 기본으로 있는 Command Line Tools(`swiftc`, `iconutil`, `codesign`
 Sources/
   main.swift                 진입점
   AppDelegate.swift          앱 수명주기, 메인 메뉴, 창 표시/숨김, 설정 반영
-  MainWindowController.swift 탭(세그먼트) + 사이트별 WKWebView, 툴바, 링크 처리
+  MainWindowController.swift 사이드바+콘텐츠 분할 창, 툴바, 사이트별 WKWebView, 링크 처리
+  SidebarViewController.swift 왼쪽 세로 탭 목록
+  FaviconStore.swift         탭 파비콘 받기·저장
   StatusBarController.swift  메뉴바 아이콘
   SettingsView.swift         설정 창 (SwiftUI)
   AppSettings.swift          설정 모델 (UserDefaults 저장)

@@ -464,22 +464,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         guard let host = url.host?.lowercased() else { return true }
         guard let siteHost = site(for: webView)?.resolvedURL?.host?.lowercased() else { return true }
         // 다른 탭에 등록된 사이트도 내부로 취급
-        let allBases = Set(settings.sites.compactMap { $0.resolvedURL?.host?.lowercased() }.map(Self.baseDomain))
-        let base = Self.baseDomain(host)
-        return base == Self.baseDomain(siteHost) || allBases.contains(base)
+        let allBases = Set(settings.sites.compactMap { $0.resolvedURL?.host?.lowercased() }.map(Domain.base))
+        let base = Domain.base(host)
+        return base == Domain.base(siteHost) || allBases.contains(base)
     }
 
-    static func baseDomain(_ host: String) -> String {
-        let parts = host.split(separator: ".")
-        guard parts.count > 2 else { return host }
-        let secondLevel: Set<String> = ["co", "or", "go", "ac", "ne", "re", "com", "net", "org", "gov", "edu"]
-        let tld = parts[parts.count - 1]
-        let sld = String(parts[parts.count - 2])
-        if tld.count == 2 && secondLevel.contains(sld) && parts.count >= 3 {
-            return parts.suffix(3).joined(separator: ".")
-        }
-        return parts.suffix(2).joined(separator: ".")
-    }
 }
 
 /// 툴바 바로 아래의 얇은 로딩 진행 막대.

@@ -53,6 +53,7 @@ final class AppSettings: ObservableObject {
         static let openExternalLinksInBrowser = "openExternalLinksInBrowser"
         static let lastSelectedSiteID = "lastSelectedSiteID"
         static let preferKoreanContent = "preferKoreanContent"
+        static let keepLoginAcrossLaunches = "keepLoginAcrossLaunches"
     }
 
     private let defaults = UserDefaults.standard
@@ -84,6 +85,11 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(preferKoreanContent, forKey: Key.preferKoreanContent) }
     }
 
+    /// 세션 쿠키를 저장해 앱을 다시 실행해도 로그인 유지
+    @Published var keepLoginAcrossLaunches: Bool {
+        didSet { defaults.set(keepLoginAcrossLaunches, forKey: Key.keepLoginAcrossLaunches) }
+    }
+
     var lastSelectedSiteID: UUID? {
         get { defaults.string(forKey: Key.lastSelectedSiteID).flatMap(UUID.init(uuidString:)) }
         set { defaults.set(newValue?.uuidString, forKey: Key.lastSelectedSiteID) }
@@ -97,6 +103,7 @@ final class AppSettings: ObservableObject {
             Key.hotKeyEnabled: false,
             Key.openExternalLinksInBrowser: true,
             Key.preferKoreanContent: true,
+            Key.keepLoginAcrossLaunches: true,
         ])
 
         let loadedSites: [Site]? = Self.loadCodable(from: defaults, forKey: Key.sites)
@@ -108,6 +115,7 @@ final class AppSettings: ObservableObject {
         hotKey = Self.loadCodable(from: defaults, forKey: Key.hotKey) ?? .default
         openExternalLinksInBrowser = defaults.bool(forKey: Key.openExternalLinksInBrowser)
         preferKoreanContent = defaults.bool(forKey: Key.preferKoreanContent)
+        keepLoginAcrossLaunches = defaults.bool(forKey: Key.keepLoginAcrossLaunches)
 
         // 첫 실행: 기본 사이트 목록을 저장해 ID 가 실행마다 바뀌지 않게 한다
         if loadedSites?.isEmpty != false {

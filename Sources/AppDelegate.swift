@@ -9,19 +9,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var cancellables = Set<AnyCancellable>()
     private let sitesMenu = NSMenu(title: "사이트")
 
-    private var mainWindow: NSWindow? { mainWindowController.window }
+    private var mainWindow: NSWindow? { mainWindowController?.window }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(settings.showDockIcon ? .regular : .accessory)
         buildMainMenu()
 
+        // 저장해 둔 로그인(세션 쿠키)을 먼저 복원한 뒤 페이지를 불러온다
+        SessionCookieKeeper.shared.restore { [weak self] in self?.finishLaunching() }
+    }
+
+    private func finishLaunching() {
         mainWindowController = MainWindowController()
         mainWindowController.onOpenSettings = { [weak self] in self?.openSettings(nil) }
 
         statusBar.onToggleWindow = { [weak self] in self?.toggleMainWindow() }
         statusBar.onSelectSite = { [weak self] id in
             self?.showMainWindow()
-            self?.mainWindowController.select(siteID: id)
+            self?.mainWindowController?.select(siteID: id)
         }
         statusBar.onOpenSettings = { [weak self] in self?.openSettings(nil) }
         statusBar.setVisible(settings.showMenuBarIcon)
@@ -36,11 +41,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// 종료 직전에 로그인 쿠키를 저장 (최대 2초 대기)
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        var replied = false
+        let reply = {
+            guard !replied else { return }
+            replied = true
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        SessionCookieKeeper.shared.saveNow(completion: reply)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: reply)
+        return .terminateLater
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     /// Dock 아이콘 클릭 / Finder 에서 다시 실행 시
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        showMainWindow()
+        if mainWindowController != nil { showMainWindow() }
         return true
     }
 
@@ -124,17 +142,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func selectSiteFromMenu(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID else { return }
         showMainWindow()
-        mainWindowController.select(siteID: id)
+        mainWindowController?.select(siteID: id)
     }
 
     @objc func selectNextTabAction(_ sender: Any?) {
         showMainWindow()
-        mainWindowController.selectNextTab(sender)
+        mainWindowController?.selectNextTab(sender)
     }
 
     @objc func selectPreviousTabAction(_ sender: Any?) {
         showMainWindow()
-        mainWindowController.selectPreviousTab(sender)
+        mainWindowController?.selectPreviousTab(sender)
     }
 
     // MARK: - Main menu

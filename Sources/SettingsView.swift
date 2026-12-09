@@ -90,6 +90,20 @@ struct GeneralSettingsView: View {
                 }
             }
 
+            Section("로그인") {
+                Toggle("앱을 다시 실행해도 로그인 유지", isOn: $settings.keepLoginAcrossLaunches)
+                    .onChange(of: settings.keepLoginAcrossLaunches) { enabled in
+                        if enabled {
+                            SessionCookieKeeper.shared.saveNow()
+                        } else {
+                            SessionCookieKeeper.shared.deleteSavedCookies()
+                        }
+                    }
+                Text("사이트에서 ‘로그인 상태 유지’를 선택하지 않아도, 등록된 사이트의 로그인 정보(세션 쿠키)를 이 Mac에만 저장해 다음 실행 때 복원합니다. 사이트에서 로그아웃하면 함께 지워집니다.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             Section("웹페이지") {
                 Toggle("다른 사이트로 연결되는 링크는 기본 브라우저에서 열기", isOn: $settings.openExternalLinksInBrowser)
                 Toggle("시스템 언어와 관계없이 웹페이지를 한국어로 표시", isOn: $settings.preferKoreanContent)

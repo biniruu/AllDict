@@ -2,7 +2,8 @@ import Cocoa
 
 /// 화면 상단 메뉴바 아이콘. 왼쪽 클릭: 창 열기/숨기기, 오른쪽 클릭: 메뉴.
 final class StatusBarController: NSObject, NSMenuDelegate {
-    var onToggleWindow: (() -> Void)?
+    /// 아이콘 클릭·"열기" 메뉴: 창을 보이고 앞으로 (이미 앞에 있어도 감추지 않음)
+    var onShowWindow: (() -> Void)?
     var onSelectSite: ((UUID) -> Void)?
     var onOpenSettings: (() -> Void)?
 
@@ -37,7 +38,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         if isRightClick {
             showMenu()
         } else {
-            onToggleWindow?()
+            onShowWindow?()
         }
     }
 
@@ -46,7 +47,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
 
-        let open = NSMenuItem(title: "\(AppInfo.displayName) 열기", action: #selector(toggleWindow), keyEquivalent: "")
+        let open = NSMenuItem(title: "\(AppInfo.displayName) 열기", action: #selector(showWindow), keyEquivalent: "")
         open.target = self
         menu.addItem(open)
         menu.addItem(.separator())
@@ -75,7 +76,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         statusItem?.menu = nil
     }
 
-    @objc private func toggleWindow() { onToggleWindow?() }
+    @objc private func showWindow() { onShowWindow?() }
     @objc private func openSettings() { onOpenSettings?() }
 
     @objc private func selectSite(_ sender: NSMenuItem) {

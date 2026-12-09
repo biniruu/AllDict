@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainWindowController = MainWindowController()
         mainWindowController.onOpenSettings = { [weak self] in self?.openSettings(nil) }
 
-        statusBar.onToggleWindow = { [weak self] in self?.toggleMainWindow() }
+        statusBar.onShowWindow = { [weak self] in self?.revealMainWindow() }
         statusBar.onSelectSite = { [weak self] id in
             self?.showMainWindow()
             self?.mainWindowController?.select(siteID: id)
@@ -124,10 +124,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // 숨기면 이전에 사용하던 앱으로 포커스가 돌아간다
             NSApp.hide(nil)
         } else {
-            showMainWindow()
-            // 단축키·메뉴바로 열면 바로 검색어를 입력할 수 있게
-            mainWindowController?.focusSearchField(nil)
+            revealMainWindow()
         }
+    }
+
+    /// 메뉴바 아이콘: 창을 보이고 맨 앞으로 (이미 앞에 있으면 그대로 두고 감추지 않음)
+    func revealMainWindow() {
+        showMainWindow()
+        // 단축키·메뉴바로 열면 바로 검색어를 입력할 수 있게
+        mainWindowController?.focusSearchField(nil)
     }
 
     @objc func openSettings(_ sender: Any?) {

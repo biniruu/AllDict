@@ -75,6 +75,10 @@ macOS에 기본으로 있는 Command Line Tools(`swiftc`, `iconutil`, `codesign`
 **웹사이트**
 - `+` 추가, `−` 삭제, `편집…`, 화살표 또는 드래그로 탭 순서 변경, 기본값으로 복원
 
+**단축키**
+- 앱에서 쓸 수 있는 모든 키보드 단축키와 설명 (전역 단축키, 검색, 탭, 페이지, 창, 편집)
+- 전역 단축키와 탭별 `⌘1`~`⌘9` 는 현재 설정·탭 이름에 맞춰 표시
+
 ## 구조
 
 ```
@@ -84,6 +88,7 @@ Sources/
   MainWindowController.swift 사이드바+콘텐츠 분할 창, 툴바, 사이트별 WKWebView, 링크 처리
   SidebarViewController.swift 왼쪽 세로 탭 목록
   SearchBarView.swift        상단 검색창 (탭 선택 + 검색어)
+  ShortcutsSettingsView.swift 설정창 '단축키' 탭
   FaviconStore.swift         탭 파비콘 받기·저장
   StatusBarController.swift  메뉴바 아이콘
   SettingsView.swift         설정 창 (SwiftUI)

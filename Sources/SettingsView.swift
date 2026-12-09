@@ -30,6 +30,8 @@ struct SettingsView: View {
                 .tabItem { Label("일반", systemImage: "gearshape") }
             SitesSettingsView()
                 .tabItem { Label("웹사이트", systemImage: "globe") }
+            ShortcutsSettingsView()
+                .tabItem { Label("단축키", systemImage: "keyboard") }
         }
         .frame(width: 560, height: 500)
     }

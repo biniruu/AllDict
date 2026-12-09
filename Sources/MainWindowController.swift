@@ -289,26 +289,41 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     // MARK: - Search
 
-    /// 검색 버튼 / 엔터: 드롭다운에서 고른 탭으로 이동한 뒤 그 사이트에서 검색
+    /// 검색 버튼 / 엔터: 드롭다운에서 고른 탭으로 이동해 그 사이트에서 검색하고,
+    /// 나머지 모든 탭도 같은 검색어로 뒤에서 미리 검색해 둔다 (탭을 바꾸면 결과가 바로 보이도록)
     private func submitSearch(_ query: String, in siteID: UUID) {
         hasSearched = true
-        lastSearchedQuery[siteID] = nil   // 같은 검색어라도 직접 누르면 다시 검색
+        lastSearchedQuery.removeAll()     // 같은 검색어라도 직접 누르면 다시 검색
+
+        // 1) 보여줄 탭 먼저
         if currentSiteID == siteID {
             performSearch(query, in: siteID)
         } else {
-            select(siteID: siteID)        // select 가 검색까지 수행
+            select(siteID: siteID)        // select 가 그 탭의 검색까지 수행
+        }
+
+        // 2) 나머지 탭은 화면 뒤에서
+        for site in settings.sites where site.id != siteID {
+            performSearch(query, in: site.id)
         }
     }
 
     private func performSearch(_ query: String, in siteID: UUID) {
         guard let site = settings.sites.first(where: { $0.id == siteID }) else { return }
-        let webView = webView(for: site)
         lastSearchedQuery[siteID] = query
 
         if let template = SiteSearch.template(for: site), let url = SiteSearch.url(template: template, query: query) {
             pendingFormSearch[siteID] = nil
-            webView.load(URLRequest(url: url))
-        } else if webView.isLoading || webView.url == nil {
+            if let existing = webViews[siteID] {
+                existing.load(URLRequest(url: url))
+            } else {
+                _ = webView(for: site, initialURL: url)   // 처음 페이지를 거치지 않고 바로 검색 결과로
+            }
+            return
+        }
+
+        let webView = webView(for: site)
+        if webView.isLoading || webView.url == nil {
             pendingFormSearch[siteID] = query     // 페이지가 다 열리면 검색
         } else {
             runFormSearch(query, in: webView, siteID: siteID, retry: true)
@@ -404,7 +419,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     // MARK: - Web views
 
-    private func webView(for site: Site) -> WKWebView {
+    /// 탭의 웹뷰 (없으면 만든다). 새로 만들 때는 initialURL(없으면 사이트 처음 페이지)을 연다
+    private func webView(for site: Site, initialURL: URL? = nil) -> WKWebView {
         if let existing = webViews[site.id] { return existing }
 
         let config = WKWebViewConfiguration()
@@ -423,6 +439,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         webView.autoresizingMask = [.width, .height]
         if #available(macOS 13.3, *) { webView.isInspectable = true }
 
+        // 화면 뒤에서 미리 만드는 탭은 숨긴 채로 (현재 탭을 가리지 않게)
+        webView.isHidden = (site.id != currentSiteID)
         container.addSubview(webView)
         webViews[site.id] = webView
         let siteID = site.id
@@ -431,7 +449,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             DispatchQueue.main.async { self?.sidebar.setLoading(loading, for: siteID) }
         }
         loadedURLs[site.id] = site.url
-        if let url = site.resolvedURL {
+        if let url = initialURL ?? site.resolvedURL {
             webView.load(URLRequest(url: url))
         }
         return webView

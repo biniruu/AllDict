@@ -207,7 +207,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         viewMenu.addItem(withTitle: "축소", action: #selector(MainWindowController.zoomOut(_:)), keyEquivalent: "-")
         viewMenu.addItem(withTitle: "실제 크기", action: #selector(MainWindowController.actualSize(_:)), keyEquivalent: "0")
         viewMenu.addItem(.separator())
-        viewMenu.addItem(withTitle: "검색창으로 이동", action: #selector(MainWindowController.focusSearchField(_:)),
+        viewMenu.addItem(withTitle: "초기화", action: #selector(MainWindowController.resetAll(_:)), keyEquivalent: "")
+                viewMenu.addItem(withTitle: "검색창으로 이동", action: #selector(MainWindowController.focusSearchField(_:)),
                          keyEquivalent: "l")
                 let sidebarToggle = viewMenu.addItem(withTitle: "사이드바 보기/가리기",
                                              action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s")

@@ -6,8 +6,7 @@ import SwiftUI
 private extension NSToolbarItem.Identifier {
     static let back = NSToolbarItem.Identifier("back")
     static let forward = NSToolbarItem.Identifier("forward")
-    static let reload = NSToolbarItem.Identifier("reload")
-    static let home = NSToolbarItem.Identifier("home")
+    static let reset = NSToolbarItem.Identifier("reset")
     static let search = NSToolbarItem.Identifier("search")
 }
 
@@ -140,7 +139,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [.toggleSidebar, .sidebarTrackingSeparator,
-         .back, .forward, .flexibleSpace, .search, .flexibleSpace, .reload, .home]
+         .back, .forward, .flexibleSpace, .search, .flexibleSpace, .reset]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -162,8 +161,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         switch id {
         case .back: return button("뒤로", "chevron.left", #selector(goBackPage(_:)))
         case .forward: return button("앞으로", "chevron.right", #selector(goForwardPage(_:)))
-        case .reload: return button("새로 고침", "arrow.clockwise", #selector(reloadPage(_:)))
-        case .home: return button("처음 페이지", "house", #selector(goHome(_:)))
+        case .reset:
+            let item = button("초기화", "arrow.counterclockwise.circle", #selector(resetAll(_:)))
+            item.toolTip = "초기화 — 검색어를 지우고 모든 탭을 처음 페이지로"
+            return item
         case .search:
             let item = NSToolbarItem(itemIdentifier: id)
             item.label = "검색"
@@ -364,7 +365,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// 해당 탭이 현재 보여주는 주소 (테스트·디버그용)
     func pageURL(of siteID: UUID) -> URL? { webViews[siteID]?.url }
 
-        /// ⌘L: 검색창으로 이동
+        /// 초기화: 검색어 삭제 → 모든 탭을 처음 페이지로 → 드롭다운을 현재 탭으로
+    @objc func resetAll(_ sender: Any?) {
+        // 1) 검색어와 검색 상태 지우기 (이후 탭을 바꿔도 검색하지 않음)
+        searchBar.searchField.stringValue = ""
+        hasSearched = false
+        lastSearchedQuery.removeAll()
+        pendingFormSearch.removeAll()
+
+        // 2) 열려 있는 모든 탭을 처음 페이지로 (아직 열지 않은 탭은 열 때 처음 페이지가 나옴)
+        for id in webViews.keys { loadHome(of: id) }
+
+        // 3) 드롭다운을 현재 탭으로 (이미 같으면 그대로)
+        if let current = currentSiteID, searchBar.selectedSiteID != current {
+            searchBar.select(siteID: current)
+        }
+    }
+
+    /// ⌘L: 검색창으로 이동
     @objc func focusSearchField(_ sender: Any?) {
         searchBar.focus()
     }

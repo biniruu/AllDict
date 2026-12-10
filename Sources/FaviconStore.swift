@@ -123,6 +123,12 @@ final class FaviconStore {
     private static let maxIconBytes = 1_000_000
 
     private func download(_ url: URL, for site: Site, fallback: URL?) {
+        // 페이지 HTML 에 적힌 아이콘 주소가 file: 등이면 로컬 파일을 읽게 되므로 http(s) 만 받는다
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
+            if let fallback, fallback != url { download(fallback, for: site, fallback: nil) }
+            else { inFlight.remove(site.id) }
+            return
+        }
         URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in
             let statusOK = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
             let data = statusOK ? data.flatMap { $0.count <= Self.maxIconBytes ? $0 : nil } : nil

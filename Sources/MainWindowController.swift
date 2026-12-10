@@ -247,6 +247,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             webViews[id] = nil
             loadedURLs[id] = nil
             loadingObservations[id] = nil
+            dialogCounts[id] = nil
+            dialogsSuppressed.remove(id)
             FaviconStore.shared.invalidate(siteID: id)
         }
         // 주소가 바뀐 사이트는 새 주소로 이동하고 아이콘을 다시 받는다
@@ -336,6 +338,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     /// 검색 주소가 없는 사이트: 페이지 안의 검색창을 찾아 검색어를 넣고 제출한다
     private func runFormSearch(_ query: String, in webView: WKWebView, siteID: UUID, retry: Bool) {
+        guard let site = settings.sites.first(where: { $0.id == siteID }), let home = site.resolvedURL else { return }
+        // 탭이 다른 사이트(로그인·외부 페이지, 오류 페이지 등)를 보고 있으면 그 페이지에 검색어를 넣거나
+        // 폼을 제출하지 않는다 → 처음 페이지를 연 뒤 다시 시도
+        guard Self.isSameSite(webView.url, as: home) else {
+            if retry {
+                pendingFormSearch[siteID] = query
+                webView.load(URLRequest(url: home))
+            }
+            return
+        }
         let script = """
         const selectors = [
           'input[type=search]', 'input[role=searchbox]', 'input[role=combobox]',
@@ -372,13 +384,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         webView.callAsyncJavaScript(script, arguments: ["q": query], in: nil, in: .page) { [weak self] result in
             guard let self else { return }
             let found = (try? result.get()) as? Bool ?? false
-            if !found && retry, let site = self.settings.sites.first(where: { $0.id == siteID }),
-               let home = site.resolvedURL {
+            if !found && retry {
                 // 현재 페이지에 검색창이 없으면 처음 페이지를 연 뒤 다시 시도
                 self.pendingFormSearch[siteID] = query
                 webView.load(URLRequest(url: home))
             }
         }
+    }
+
+    /// 같은 사이트(같은 기본 도메인, 예: *.naver.com)의 http(s) 페이지인지
+    private static func isSameSite(_ url: URL?, as home: URL) -> Bool {
+        guard let url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              let host = url.host?.lowercased(), let homeHost = home.host?.lowercased() else { return false }
+        return Domain.base(host) == Domain.base(homeHost)
     }
 
     /// 해당 탭이 현재 보여주는 주소 (테스트·디버그용)
@@ -564,6 +582,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         decisionHandler(.allow)
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // 새 페이지: 알림 창 수와 '더 보지 않기'를 초기화
+        if let id = site(for: webView)?.id {
+            dialogCounts[id] = nil
+            dialogsSuppressed.remove(id)
+        }
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let site = site(for: webView), webView.url?.scheme?.hasPrefix("http") == true else { return }
         FaviconStore.shared.fetchIfNeeded(for: site, from: webView)
@@ -642,6 +668,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// 메일·전화 링크를 직접 누른 경우가 아니면 어느 앱을 여는지 묻는다.
     private func openExternalApp(_ url: URL, userClicked: Bool, isMainFrame: Bool, from webView: WKWebView) {
         guard let window, window.isVisible, webView === currentWebView,
+              NSApp.isActive, window.isKeyWindow,                // 다른 앱을 쓰는 동안 페이지가 몰래 열지 못하게
               userClicked || isMainFrame,
               window.attachedSheet == nil,                       // 확인 창을 연달아 띄우지 못하게
               let appURL = NSWorkspace.shared.urlForApplication(toOpen: url) else { return }
@@ -691,45 +718,79 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
-        let alert = NSAlert()
+        guard let alert = makeDialog(for: webView, frame: frame) else { return completionHandler() }
         alert.messageText = message
-        alert.informativeText = Self.dialogSource(frame)
         alert.addButton(withTitle: "확인")
-        presentAlert(alert) { _ in completionHandler() }
+        presentDialog(alert, for: webView) { _ in completionHandler() }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
-        let alert = NSAlert()
+        guard let alert = makeDialog(for: webView, frame: frame) else { return completionHandler(false) }
         alert.messageText = message
-        alert.informativeText = Self.dialogSource(frame)
         alert.addButton(withTitle: "확인")
         alert.addButton(withTitle: "취소")
-        presentAlert(alert) { completionHandler($0 == .alertFirstButtonReturn) }
+        presentDialog(alert, for: webView) { completionHandler($0 == .alertFirstButtonReturn) }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
                  defaultText: String?, initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping (String?) -> Void) {
-        let alert = NSAlert()
+        guard let alert = makeDialog(for: webView, frame: frame) else { return completionHandler(nil) }
         alert.messageText = prompt
-        alert.informativeText = Self.dialogSource(frame)
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         field.stringValue = defaultText ?? ""
         alert.accessoryView = field
         alert.addButton(withTitle: "확인")
         alert.addButton(withTitle: "취소")
-        presentAlert(alert) { completionHandler($0 == .alertFirstButtonReturn ? field.stringValue : nil) }
+        presentDialog(alert, for: webView) { completionHandler($0 == .alertFirstButtonReturn ? field.stringValue : nil) }
     }
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        // 화면 뒤 탭이 띄운 파일 선택 창에 지금 보고 있는 사이트의 것인 줄 알고 파일을 고르지 않게
+        guard let window, window.isVisible, webView === currentWebView else { return completionHandler(nil) }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = parameters.allowsDirectories
         panel.canChooseFiles = true
-        guard let window else { return completionHandler(nil) }
+        let host = frame.securityOrigin.host
+        if !host.isEmpty { panel.message = "\(host) 에 올릴 파일을 고르세요" }
         panel.beginSheetModal(for: window) { completionHandler($0 == .OK ? panel.urls : nil) }
+    }
+
+    // MARK: - JavaScript 알림 창
+
+    /// 탭별로 지금 페이지에서 띄운 알림 창 수 / '더 보지 않기'를 고른 탭 (페이지를 새로 열면 초기화)
+    private var dialogCounts: [UUID: Int] = [:]
+    private var dialogsSuppressed = Set<UUID>()
+
+    /// 페이지가 띄우려는 알림 창. 띄우지 않을 때는 nil:
+    /// 화면 뒤 탭·숨긴 창에서 띄운 것(현재 사이트의 창으로 착각할 수 있음), '더 보지 않기'를 고른 페이지
+    private func makeDialog(for webView: WKWebView, frame: WKFrameInfo) -> NSAlert? {
+        guard let window, window.isVisible, webView === currentWebView,
+              let id = site(for: webView)?.id, !dialogsSuppressed.contains(id) else { return nil }
+        let count = (dialogCounts[id] ?? 0) + 1
+        dialogCounts[id] = count
+        let alert = NSAlert()
+        alert.informativeText = Self.dialogSource(frame)
+        if count > 1 {
+            // 같은 페이지가 알림 창을 계속 띄워 앱을 못 쓰게 하는 것을 막는다
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = "이 페이지의 알림 창 더 보지 않기"
+        }
+        return alert
+    }
+
+    private func presentDialog(_ alert: NSAlert, for webView: WKWebView,
+                               completion: @escaping (NSApplication.ModalResponse) -> Void) {
+        let id = site(for: webView)?.id
+        presentAlert(alert) { [weak self] response in
+            if alert.showsSuppressionButton, alert.suppressionButton?.state == .on, let id {
+                self?.dialogsSuppressed.insert(id)
+            }
+            completion(response)
+        }
     }
 
     /// 페이지가 띄운 알림 창에 보낸 사이트를 밝힌다 (화면 뒤 탭의 창을 현재 사이트의 것으로 착각하지 않게)

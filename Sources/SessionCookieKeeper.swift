@@ -152,6 +152,8 @@ final class SessionCookieKeeper: NSObject, WKHTTPCookieStoreObserver {
 enum Domain {
     /// "ko.dict.naver.com" → "naver.com", "www.example.co.kr" → "example.co.kr"
     static func base(_ host: String) -> String {
+        // IP 주소는 그대로 비교한다 (끝 두 자리만 보면 192.168.0.1 과 10.0.0.1 이 같은 사이트가 됨)
+        if host.contains(":") || host.split(separator: ".").allSatisfy({ Int($0) != nil }) { return host }
         let parts = host.split(separator: ".")
         guard parts.count > 2 else { return host }
         let secondLevel: Set<String> = ["co", "or", "go", "ac", "ne", "re", "com", "net", "org", "gov", "edu"]

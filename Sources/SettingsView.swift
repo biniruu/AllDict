@@ -42,6 +42,8 @@ struct SettingsView: View {
 struct GeneralSettingsView: View {
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var hotKeys = HotKeyManager.shared
+    @ObservedObject private var history = SearchHistory.shared
+    @State private var confirmClearHistory = false
     @State private var launchAtLogin = LoginItem.isEnabled
     @State private var loginMessage: String?
     private let initialPreferKorean = AppRelauncher.launchPreferKorean
@@ -99,6 +101,21 @@ struct GeneralSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            Section("검색 기록") {
+                Picker("보관 기간", selection: $settings.historyRetention) {
+                    ForEach(HistoryRetention.allCases) { retention in
+                        Text(retention.title).tag(retention)
+                    }
+                }
+                Text("검색창에서 검색한 검색어를 최대 \(SearchHistory.maxCount)개까지 이 Mac에만 저장합니다. 기간을 줄이면 지난 기록은 바로 삭제됩니다.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                LabeledContent("저장된 검색어 \(history.entries.count)개") {
+                    Button("모두 지우기…") { confirmClearHistory = true }
+                        .disabled(history.entries.isEmpty)
+                }
+            }
+
             Section("로그인") {
                 Toggle("앱을 다시 실행해도 로그인 유지", isOn: $settings.keepLoginAcrossLaunches)
                     .onChange(of: settings.keepLoginAcrossLaunches) { enabled in
@@ -128,6 +145,12 @@ struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .alert("검색 기록을 모두 지울까요?", isPresented: $confirmClearHistory) {
+            Button("모두 지우기", role: .destructive) { history.removeAll() }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("지운 검색 기록은 되돌릴 수 없습니다.")
+        }
         .onAppear(perform: refreshLoginState)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshLoginState()

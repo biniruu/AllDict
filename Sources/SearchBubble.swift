@@ -95,6 +95,7 @@ final class SearchBubbleController: NSObject {
     }
 
     func close() {
+        bar.history.hide()
         guard panel.isVisible else { return }
         removeMonitors()
         panel.orderOut(nil)
@@ -197,7 +198,16 @@ final class QuickSearchView: NSView, NSTextFieldDelegate {
     var onCancel: (() -> Void)?
 
     let tabPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    let field = NSTextField()
+    let field = HistoryTextField()
+    /// 목록은 빠른 검색창 전체의 아래에, 같은 너비로
+    private(set) lazy var history: SearchHistoryDropdown = {
+        let dropdown = SearchHistoryDropdown(field: field, anchor: window?.contentView ?? self)
+        dropdown.onPick = { [weak self] query in
+            self?.field.stringValue = query
+            self?.submit()
+        }
+        return dropdown
+    }()
     private let searchButton = NSButton()
 
     override init(frame frameRect: NSRect) {
@@ -226,6 +236,7 @@ final class QuickSearchView: NSView, NSTextFieldDelegate {
         field.action = #selector(fieldAction(_:))
         field.delegate = self
         field.setAccessibilityLabel("검색어")
+        field.onFocus = { [weak self] in self?.history.show() }
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -309,13 +320,17 @@ final class QuickSearchView: NSView, NSTextFieldDelegate {
         field.currentEditor()?.selectAll(nil)
     }
 
-    /// esc → 닫기
+    /// esc → 닫기, ↑↓·엔터 → 검색 기록 목록
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         if selector == #selector(NSResponder.cancelOperation(_:)) {
             onCancel?()
             return true
         }
-        return false
+        return history.handle(selector)
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        history.textDidChange()
     }
 
     @objc private func fieldAction(_ sender: NSTextField) {
@@ -330,6 +345,7 @@ final class QuickSearchView: NSView, NSTextFieldDelegate {
             NSSound.beep()
             return
         }
+        history.reset()
         onSubmit?(id, query)
     }
 }

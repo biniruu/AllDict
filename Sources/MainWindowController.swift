@@ -295,6 +295,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// 검색 버튼 / 엔터: 드롭다운에서 고른 탭으로 이동해 그 사이트에서 검색하고,
     /// 나머지 모든 탭도 같은 검색어로 뒤에서 미리 검색해 둔다 (탭을 바꾸면 결과가 바로 보이도록)
     private func submitSearch(_ query: String, in siteID: UUID) {
+        SearchHistory.shared.add(query, retention: settings.historyRetention)
         hasSearched = true
         lastSearchedQuery.removeAll()     // 같은 검색어라도 직접 누르면 다시 검색
 

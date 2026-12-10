@@ -110,6 +110,7 @@ final class AppSettings: ObservableObject {
         static let lastSelectedSiteID = "lastSelectedSiteID"
         static let preferKoreanContent = "preferKoreanContent"
         static let keepLoginAcrossLaunches = "keepLoginAcrossLaunches"
+        static let historyRetention = "historyRetention"
     }
 
     private let defaults = UserDefaults.standard
@@ -153,6 +154,14 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(keepLoginAcrossLaunches, forKey: Key.keepLoginAcrossLaunches) }
     }
 
+    /// 검색 기록 보관 기간. 줄이면 지난 기록은 바로 지운다
+    @Published var historyRetention: HistoryRetention {
+        didSet {
+            defaults.set(historyRetention.rawValue, forKey: Key.historyRetention)
+            SearchHistory.shared.prune(retention: historyRetention)
+        }
+    }
+
     var lastSelectedSiteID: UUID? {
         get { defaults.string(forKey: Key.lastSelectedSiteID).flatMap(UUID.init(uuidString:)) }
         set { defaults.set(newValue?.uuidString, forKey: Key.lastSelectedSiteID) }
@@ -189,6 +198,9 @@ final class AppSettings: ObservableObject {
         openExternalLinksInBrowser = defaults.bool(forKey: Key.openExternalLinksInBrowser)
         preferKoreanContent = defaults.bool(forKey: Key.preferKoreanContent)
         keepLoginAcrossLaunches = defaults.bool(forKey: Key.keepLoginAcrossLaunches)
+        historyRetention = defaults.string(forKey: Key.historyRetention)
+            .flatMap(HistoryRetention.init(rawValue:)) ?? .forever
+        SearchHistory.shared.prune(retention: historyRetention)
 
         // 첫 실행: 기본 사이트 목록을 저장해 ID 가 실행마다 바뀌지 않게 한다
         if loadedSites?.isEmpty != false {

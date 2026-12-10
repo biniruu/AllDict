@@ -8,7 +8,8 @@ final class SearchBarView: NSView, NSSearchFieldDelegate {
     var onCancel: (() -> Void)?
 
     let tabPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    let searchField = NSSearchField()
+    let searchField = HistorySearchField()
+    private(set) lazy var history = SearchHistoryDropdown(field: searchField, anchor: searchField)
     private let searchButton = NSButton(title: "검색", target: nil, action: nil)
 
     override init(frame frameRect: NSRect) {
@@ -29,6 +30,11 @@ final class SearchBarView: NSView, NSSearchFieldDelegate {
         searchField.delegate = self
         searchField.setContentHuggingPriority(.defaultLow, for: .horizontal)
         searchField.setAccessibilityLabel("검색어")
+        searchField.onFocus = { [weak self] in self?.history.show() }
+        history.onPick = { [weak self] query in
+            self?.searchField.stringValue = query
+            self?.submit()
+        }
 
         searchButton.bezelStyle = .rounded
         searchButton.target = self
@@ -95,11 +101,23 @@ final class SearchBarView: NSView, NSSearchFieldDelegate {
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        if selector == #selector(NSResponder.cancelOperation(_:)), let onCancel {
-            onCancel()
-            return true
+        if selector == #selector(NSResponder.cancelOperation(_:)) {
+            if let onCancel {
+                onCancel()
+                return true
+            }
+            // 목록이 떠 있으면 esc 는 목록만 닫는다
+            if history.isShown {
+                history.hide()
+                return true
+            }
+            return false
         }
-        return false
+        return history.handle(selector)
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        history.textDidChange()
     }
 
     @objc private func searchFieldAction(_ sender: NSSearchField) {
@@ -113,6 +131,7 @@ final class SearchBarView: NSView, NSSearchFieldDelegate {
             NSSound.beep()
             return
         }
+        history.reset()
         onSubmit?(id, query)
     }
 }

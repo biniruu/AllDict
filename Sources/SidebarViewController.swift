@@ -19,6 +19,8 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     private var selectedID: UUID?
     private var loadingIDs = Set<UUID>()
     private var isUpdatingSelection = false
+    private lazy var addButton = Self.footerButton(symbol: "plus", title: "웹사이트 추가", target: self,
+                                                   action: #selector(addSiteClicked))
 
     private static let rowType = NSPasteboard.PasteboardType("local.alldict.sidebar-row")
 
@@ -56,10 +58,9 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
         // 하단 막대: + 웹사이트 추가 / 설정
-        let addButton = Self.footerButton(symbol: "plus", title: "웹사이트 추가", target: self,
-                                          action: #selector(addSiteClicked))
         addButton.imagePosition = .imageLeading
         addButton.title = "웹사이트 추가"
+        updateAddButton()
         let settingsButton = Self.footerButton(symbol: "gearshape", title: "설정", target: self,
                                                action: #selector(settingsClicked))
         settingsButton.imagePosition = .imageOnly
@@ -111,6 +112,13 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         self.selectedID = selectedID
         tableView.reloadData()
         applySelection()
+        updateAddButton()
+    }
+
+    /// 한도를 채우면 추가 버튼을 끄고, 도움말로 이유를 알린다
+    private func updateAddButton() {
+        addButton.isEnabled = sites.count < AppSettings.maxSites
+        addButton.toolTip = AppSettings.siteLimitMessage
     }
 
     func setSelected(_ id: UUID) {
@@ -223,7 +231,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
 
     @objc private func menuRemove(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID,
-              let site = sites.first(where: { $0.id == id }), settings.sites.count > 1 else { return }
+              let site = sites.first(where: { $0.id == id }), settings.canRemoveSite else { return }
         let alert = NSAlert()
         alert.messageText = "‘\(site.name)’ 탭을 삭제할까요?"
         alert.informativeText = "설정 › 웹사이트에서 다시 추가할 수 있습니다."
@@ -231,7 +239,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         alert.addButton(withTitle: "취소")
         alert.buttons.first?.hasDestructiveAction = true
         let apply = { (response: NSApplication.ModalResponse) in
-            if response == .alertFirstButtonReturn { self.settings.sites.removeAll { $0.id == id } }
+            if response == .alertFirstButtonReturn { self.settings.removeSite(id) }
         }
         if let window = view.window { alert.beginSheetModal(for: window, completionHandler: apply) }
         else { apply(alert.runModal()) }

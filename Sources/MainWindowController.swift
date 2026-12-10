@@ -227,7 +227,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                 self.settings.sites[index] = site
             } else {
                 let site = Site(name: name, url: url, searchURL: searchURL)
-                self.settings.sites.append(site)
+                guard self.settings.addSite(site) else { return }
                 DispatchQueue.main.async { self.select(siteID: site.id) }
             }
         }, onClose: {

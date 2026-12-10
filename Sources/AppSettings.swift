@@ -201,6 +201,28 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    // MARK: - 웹사이트 개수 제한
+
+    /// 등록할 수 있는 웹사이트 최대 개수
+    static let maxSites = 10
+    static let siteLimitMessage = "웹사이트는 최대 \(maxSites)개까지 추가할 수 있습니다."
+
+    var canAddSite: Bool { sites.count < Self.maxSites }
+    /// 최소한 한 개는 남겨 둔다
+    var canRemoveSite: Bool { sites.count > 1 }
+
+    @discardableResult
+    func addSite(_ site: Site) -> Bool {
+        guard canAddSite else { return false }
+        sites.append(site)
+        return true
+    }
+
+    func removeSite(_ id: UUID) {
+        guard canRemoveSite else { return }
+        sites.removeAll { $0.id == id }
+    }
+
     func resetSitesToDefault() {
         sites = Self.defaultSites.map { Site(name: $0.name, url: $0.url) }
     }

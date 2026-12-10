@@ -184,6 +184,10 @@ struct SitesSettingsView: View {
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            Text("\(AppSettings.siteLimitMessage) (현재 \(settings.sites.count)개)")
+                .font(.callout)
+                .foregroundStyle(settings.canAddSite ? Color.secondary : Color.orange)
+
             List(selection: $selection) {
                 ForEach(Array(settings.sites.enumerated()), id: \.element.id) { index, site in
                     HStack(spacing: 10) {
@@ -202,7 +206,7 @@ struct SitesSettingsView: View {
                     .contextMenu {
                         Button("편집…") { edit(site) }
                         Button("삭제", role: .destructive) { remove(site.id) }
-                            .disabled(settings.sites.count <= 1)
+                            .disabled(!settings.canRemoveSite)
                     }
                 }
                 .onMove { from, to in settings.sites.move(fromOffsets: from, toOffset: to) }
@@ -213,12 +217,13 @@ struct SitesSettingsView: View {
                 Button { editing = SiteDraft(siteID: nil, name: "", url: "", searchURL: "") } label: {
                     Image(systemName: "plus")
                 }
-                .help("웹사이트 추가")
+                .help(settings.canAddSite ? "웹사이트 추가" : AppSettings.siteLimitMessage)
+                .disabled(!settings.canAddSite)
                 Button { if let selection { remove(selection) } } label: {
                     Image(systemName: "minus")
                 }
                 .help("선택한 웹사이트 삭제")
-                .disabled(selection == nil || settings.sites.count <= 1)
+                .disabled(selection == nil || !settings.canRemoveSite)
 
                 Divider().frame(height: 16)
 
@@ -267,14 +272,13 @@ struct SitesSettingsView: View {
             settings.sites[index] = site
         } else {
             let site = Site(name: name, url: url, searchURL: searchURL)
-            settings.sites.append(site)
-            selection = site.id
+            if settings.addSite(site) { selection = site.id }
         }
     }
 
     private func remove(_ id: UUID) {
-        guard settings.sites.count > 1 else { return }
-        settings.sites.removeAll { $0.id == id }
+        guard settings.canRemoveSite else { return }
+        settings.removeSite(id)
         if selection == id { selection = nil }
     }
 
@@ -306,6 +310,7 @@ struct SiteEditorView: View {
     var onClose: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var settings = AppSettings.shared
     @State private var name: String
     @State private var url: String
     @State private var searchURL: String
@@ -322,6 +327,9 @@ struct SiteEditorView: View {
     private var autoSearchTemplate: String? {
         normalizedURL.flatMap { SiteSearch.knownTemplate(for: $0) }
     }
+
+    /// 시트를 연 뒤에 다른 창에서 한도를 채운 경우
+    private var limitReached: Bool { draft.siteID == nil && !settings.canAddSite }
 
     private var searchURLValid: Bool { SiteSearch.isValidTemplate(searchURL) }
 
@@ -359,6 +367,12 @@ struct SiteEditorView: View {
                     .font(.caption).foregroundStyle(.orange)
             }
 
+            if draft.siteID == nil {
+                Label(AppSettings.siteLimitMessage, systemImage: limitReached ? "exclamationmark.triangle" : "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(limitReached ? Color.orange : Color.secondary)
+            }
+
             HStack {
                 Spacer()
                 Button("취소", role: .cancel) { close() }
@@ -373,7 +387,7 @@ struct SiteEditorView: View {
                     close()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(normalizedURL == nil || !searchURLValid)
+                .disabled(normalizedURL == nil || !searchURLValid || limitReached)
             }
         }
         .padding(20)

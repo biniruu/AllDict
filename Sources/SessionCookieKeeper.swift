@@ -36,7 +36,10 @@ final class SessionCookieKeeper: NSObject, WKHTTPCookieStoreObserver {
             deleteSavedCookies()
             return completion()
         }
-        let cookies = loadSavedCookies()
+        // 지금 등록된 사이트의 만료되지 않은 쿠키만 되살린다
+        let bases = allowedBases()
+        let now = Date()
+        let cookies = loadSavedCookies().filter { Self.shouldKeep($0, allowedBases: bases, now: now) }
         guard !cookies.isEmpty else { return completion() }
 
         let group = DispatchGroup()
@@ -87,20 +90,26 @@ final class SessionCookieKeeper: NSObject, WKHTTPCookieStoreObserver {
             completion?()
             return
         }
-        let allowedBases = Set(AppSettings.shared.sites.compactMap { $0.resolvedURL?.host?.lowercased() }
-            .map(Domain.base))
+        let bases = allowedBases()
         cookieStore.getAllCookies { [weak self] cookies in
             guard let self else { completion?(); return }
             let now = Date()
-            let keep = cookies.filter { cookie in
-                guard cookie.isSessionOnly else { return false }          // 영구 쿠키는 WebKit 이 저장
-                if let expires = cookie.expiresDate, expires < now { return false }
-                let host = cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
-                return allowedBases.contains(Domain.base(host))         // 등록된 사이트 도메인만
-            }
+            let keep = cookies.filter { Self.shouldKeep($0, allowedBases: bases, now: now) }
             self.write(keep)
             DispatchQueue.main.async { completion?() }
         }
+    }
+
+    private func allowedBases() -> Set<String> {
+        Set(AppSettings.shared.sites.compactMap { $0.resolvedURL?.host?.lowercased() }.map(Domain.base))
+    }
+
+    /// 저장·복원할 쿠키: 등록된 사이트 도메인의, 만료되지 않은 세션 쿠키만
+    private static func shouldKeep(_ cookie: HTTPCookie, allowedBases: Set<String>, now: Date) -> Bool {
+        guard cookie.isSessionOnly else { return false }          // 영구 쿠키는 WebKit 이 저장
+        if let expires = cookie.expiresDate, expires < now { return false }
+        let host = cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+        return allowedBases.contains(Domain.base(host))
     }
 
     private func write(_ cookies: [HTTPCookie]) {
@@ -123,6 +132,9 @@ final class SessionCookieKeeper: NSObject, WKHTTPCookieStoreObserver {
             let folder = fileURL.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
+            // 폴더가 이미 있으면(파비콘 저장 등으로 먼저 만들어졌으면) 위 권한이 적용되지 않으므로 다시 맞춘다.
+            // 그래야 파일을 쓰는 순간(600 으로 바꾸기 전)에도 다른 사용자가 읽을 수 없다.
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
             let data = try PropertyListSerialization.data(fromPropertyList: list, format: .binary, options: 0)
             try data.write(to: fileURL, options: [.atomic])
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)

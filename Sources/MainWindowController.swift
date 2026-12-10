@@ -450,7 +450,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
         webView.autoresizingMask = [.width, .height]
-        if #available(macOS 13.3, *) { webView.isInspectable = true }
 
         // 화면 뒤에서 미리 만드는 탭은 숨긴 채로 (현재 탭을 가리지 않게)
         webView.isHidden = (site.id != currentSiteID)
@@ -537,17 +536,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { return decisionHandler(.allow) }
         let scheme = url.scheme?.lowercased() ?? ""
+        let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
 
-        // mailto:, tel:, 앱 전용 스킴 등은 시스템에 맡긴다
-        if !["http", "https", "about", "blob", "data", "file"].contains(scheme) {
-            NSWorkspace.shared.open(url)
+        // 웹 페이지가 로컬 파일을 열거나 스크립트 주소로 이동하는 것은 막는다 (등록 사이트는 모두 http(s))
+        if scheme == "file" || scheme == "javascript" {
             return decisionHandler(.cancel)
         }
 
-        let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+        // mailto:, tel:, 앱 전용 스킴 등은 시스템에 맡기되, 페이지가 마음대로 다른 앱을 실행하지 못하게 한다
+        if !["http", "https", "about", "blob", "data"].contains(scheme) {
+            openExternalApp(url, userClicked: navigationAction.navigationType == .linkActivated,
+                            isMainFrame: isMainFrame, from: webView)
+            return decisionHandler(.cancel)
+        }
+
         if navigationAction.navigationType == .linkActivated && isMainFrame {
             // ⌘+클릭은 항상 기본 브라우저로
-            if navigationAction.modifierFlags.contains(.command) {
+            if navigationAction.modifierFlags.contains(.command) && (scheme == "http" || scheme == "https") {
                 NSWorkspace.shared.open(url)
                 return decisionHandler(.cancel)
             }
@@ -597,12 +602,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         if nsError.code == NSURLErrorCancelled { return }
         if nsError.domain == "WebKitErrorDomain" && (nsError.code == 102 || nsError.code == 204) { return }
 
-        let failing = (nsError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String)
-            ?? site(for: webView)?.url ?? ""
-        let message = nsError.localizedDescription
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-        let safeURL = failing.replacingOccurrences(of: "\"", with: "%22")
+        // '다시 시도' 링크는 http(s) 주소만 (실패한 주소는 페이지가 정할 수 있으므로 그대로 믿지 않는다)
+        let failing = (nsError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String).flatMap(URL.init(string:))
+        let retryURL = [failing, site(for: webView)?.resolvedURL]
+            .compactMap { $0 }
+            .first { ["http", "https"].contains($0.scheme?.lowercased() ?? "") }
+        let message = Self.escapeHTML(nsError.localizedDescription)
+        let retryLink = retryURL.map { "<a href=\"\(Self.escapeHTML($0.absoluteString))\">다시 시도</a>" } ?? ""
         let html = """
         <!doctype html><html><head><meta charset="utf-8"><style>
         :root { color-scheme: light dark; }
@@ -613,9 +619,49 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             background:#0a84ff; color:white; text-decoration:none; }
         </style></head><body><div>
         <h2>페이지를 불러올 수 없습니다</h2><div>\(message)</div>
-        <a href="\(safeURL)">다시 시도</a></div></body></html>
+        \(retryLink)</div></body></html>
         """
         webView.loadHTMLString(html, baseURL: nil)
+    }
+
+    private static func escapeHTML(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&#39;")
+    }
+
+    // MARK: - External apps
+
+    /// 사용자가 링크를 눌렀을 때 바로 열어도 되는 스킴 (메일·전화는 열린 앱에서 다시 확인한다)
+    private static let trustedExternalSchemes: Set<String> = ["mailto", "tel", "sms"]
+
+    /// 웹 페이지가 다른 앱(zoommtg:, x-apple.systempreferences: 등)을 열려고 할 때.
+    /// 사용자가 누르지 않았는데 광고 같은 하위 프레임이나 화면 뒤 탭에서 여는 것은 무시하고,
+    /// 메일·전화 링크를 직접 누른 경우가 아니면 어느 앱을 여는지 묻는다.
+    private func openExternalApp(_ url: URL, userClicked: Bool, isMainFrame: Bool, from webView: WKWebView) {
+        guard let window, window.isVisible, webView === currentWebView,
+              userClicked || isMainFrame,
+              window.attachedSheet == nil,                       // 확인 창을 연달아 띄우지 못하게
+              let appURL = NSWorkspace.shared.urlForApplication(toOpen: url) else { return }
+
+        let scheme = url.scheme?.lowercased() ?? ""
+        if userClicked && Self.trustedExternalSchemes.contains(scheme) {
+            NSWorkspace.shared.open(url)
+            return
+        }
+
+        let appName = FileManager.default.displayName(atPath: appURL.path)
+        let alert = NSAlert()
+        alert.messageText = "‘\(appName)’ 앱을 여시겠습니까?"
+        let source = webView.url?.host ?? "이 페이지"
+        alert.informativeText = "\(source) 에서 다른 앱을 열려고 합니다.\n\(scheme):"
+        alert.addButton(withTitle: "열기")
+        alert.addButton(withTitle: "취소")
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertFirstButtonReturn { NSWorkspace.shared.open(url) }
+        }
     }
 
     // MARK: - WKUIDelegate
@@ -624,10 +670,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard let url = navigationAction.request.url, url.absoluteString != "about:blank" else { return nil }
-        if settings.openExternalLinksInBrowser && !isInternal(url, for: webView) {
-            NSWorkspace.shared.open(url)
-        } else {
+        switch url.scheme?.lowercased() {
+        case "http", "https":
+            if settings.openExternalLinksInBrowser && !isInternal(url, for: webView) {
+                NSWorkspace.shared.open(url)
+            } else {
+                webView.load(URLRequest(url: url))
+            }
+        case "about", "blob", "data":
             webView.load(URLRequest(url: url))
+        case "file", "javascript", nil:
+            break                                   // 로컬 파일·스크립트 주소는 열지 않는다
+        default:
+            // 앱 전용 스킴은 페이지 안 링크와 같은 규칙으로
+            openExternalApp(url, userClicked: navigationAction.navigationType == .linkActivated,
+                            isMainFrame: true, from: webView)
         }
         return nil
     }
@@ -636,6 +693,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let alert = NSAlert()
         alert.messageText = message
+        alert.informativeText = Self.dialogSource(frame)
         alert.addButton(withTitle: "확인")
         presentAlert(alert) { _ in completionHandler() }
     }
@@ -644,6 +702,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
         let alert = NSAlert()
         alert.messageText = message
+        alert.informativeText = Self.dialogSource(frame)
         alert.addButton(withTitle: "확인")
         alert.addButton(withTitle: "취소")
         presentAlert(alert) { completionHandler($0 == .alertFirstButtonReturn) }
@@ -654,6 +713,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                  completionHandler: @escaping (String?) -> Void) {
         let alert = NSAlert()
         alert.messageText = prompt
+        alert.informativeText = Self.dialogSource(frame)
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         field.stringValue = defaultText ?? ""
         alert.accessoryView = field
@@ -670,6 +730,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         panel.canChooseFiles = true
         guard let window else { return completionHandler(nil) }
         panel.beginSheetModal(for: window) { completionHandler($0 == .OK ? panel.urls : nil) }
+    }
+
+    /// 페이지가 띄운 알림 창에 보낸 사이트를 밝힌다 (화면 뒤 탭의 창을 현재 사이트의 것으로 착각하지 않게)
+    private static func dialogSource(_ frame: WKFrameInfo) -> String {
+        let host = frame.securityOrigin.host
+        return host.isEmpty ? "" : "\(host) 페이지의 메시지"
     }
 
     private func presentAlert(_ alert: NSAlert, completion: @escaping (NSApplication.ModalResponse) -> Void) {

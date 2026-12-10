@@ -119,8 +119,13 @@ final class FaviconStore {
         return best?.url
     }
 
+    /// 이보다 큰 응답은 아이콘으로 보지 않는다 (페이지가 정한 주소의 내용을 앱 안에서 해석하므로 크기를 제한)
+    private static let maxIconBytes = 1_000_000
+
     private func download(_ url: URL, for site: Site, fallback: URL?) {
-        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+        URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in
+            let statusOK = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
+            let data = statusOK ? data.flatMap { $0.count <= Self.maxIconBytes ? $0 : nil } : nil
             DispatchQueue.main.async {
                 guard let self else { return }
                 if let data, let image = NSImage(data: data), image.isValid {

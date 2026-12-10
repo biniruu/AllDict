@@ -22,9 +22,7 @@ final class SessionCookieKeeper: NSObject, WKHTTPCookieStoreObserver {
     private override init() {}
 
     private var fileURL: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let folder = base.appendingPathComponent(Bundle.main.bundleIdentifier ?? "AllDict", isDirectory: true)
-        return folder.appendingPathComponent("session-cookies.plist")
+        AppInfo.supportDirectory.appendingPathComponent("session-cookies.plist")
     }
 
     // MARK: - Restore
@@ -37,7 +35,7 @@ final class SessionCookieKeeper: NSObject, WKHTTPCookieStoreObserver {
             return completion()
         }
         // 지금 등록된 사이트의 만료되지 않은 쿠키만 되살린다
-        let bases = allowedBases()
+        let bases = AppSettings.shared.registeredBaseDomains
         let now = Date()
         let cookies = loadSavedCookies().filter { Self.shouldKeep($0, allowedBases: bases, now: now) }
         guard !cookies.isEmpty else { return completion() }
@@ -90,7 +88,7 @@ final class SessionCookieKeeper: NSObject, WKHTTPCookieStoreObserver {
             completion?()
             return
         }
-        let bases = allowedBases()
+        let bases = AppSettings.shared.registeredBaseDomains
         cookieStore.getAllCookies { [weak self] cookies in
             guard let self else { completion?(); return }
             let now = Date()
@@ -98,10 +96,6 @@ final class SessionCookieKeeper: NSObject, WKHTTPCookieStoreObserver {
             self.write(keep)
             DispatchQueue.main.async { completion?() }
         }
-    }
-
-    private func allowedBases() -> Set<String> {
-        Set(AppSettings.shared.sites.compactMap { $0.resolvedURL?.host?.lowercased() }.map(Domain.base))
     }
 
     /// 저장·복원할 쿠키: 등록된 사이트 도메인의, 만료되지 않은 세션 쿠키만
@@ -145,23 +139,5 @@ final class SessionCookieKeeper: NSObject, WKHTTPCookieStoreObserver {
 
     func deleteSavedCookies() {
         try? FileManager.default.removeItem(at: fileURL)
-    }
-}
-
-/// 도메인 비교용 도우미
-enum Domain {
-    /// "ko.dict.naver.com" → "naver.com", "www.example.co.kr" → "example.co.kr"
-    static func base(_ host: String) -> String {
-        // IP 주소는 그대로 비교한다 (끝 두 자리만 보면 192.168.0.1 과 10.0.0.1 이 같은 사이트가 됨)
-        if host.contains(":") || host.split(separator: ".").allSatisfy({ Int($0) != nil }) { return host }
-        let parts = host.split(separator: ".")
-        guard parts.count > 2 else { return host }
-        let secondLevel: Set<String> = ["co", "or", "go", "ac", "ne", "re", "com", "net", "org", "gov", "edu"]
-        let tld = parts[parts.count - 1]
-        let sld = String(parts[parts.count - 2])
-        if tld.count == 2 && secondLevel.contains(sld) {
-            return parts.suffix(3).joined(separator: ".")
-        }
-        return parts.suffix(2).joined(separator: ".")
     }
 }

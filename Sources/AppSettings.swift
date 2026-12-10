@@ -1,91 +1,5 @@
 import Foundation
 import Combine
-import Carbon.HIToolbox
-
-/// 앱에서 탭으로 보여줄 웹사이트 하나.
-struct Site: Codable, Identifiable, Equatable, Hashable {
-    var id: UUID = UUID()
-    var name: String
-    var url: String
-    /// 검색 주소 템플릿. 검색어 자리에 {query}. nil 이면 자동 판단(SiteSearch)
-    var searchURL: String? = nil
-
-    var resolvedURL: URL? { URL(string: url) }
-}
-
-/// 사이트별 검색 방법
-enum SiteSearch {
-    static let placeholder = "{query}"
-
-    /// 사용할 검색 주소 템플릿: 사용자가 지정한 것 → 알려진 사이트 규칙 → 없음(nil: 페이지 검색창 사용)
-    static func template(for site: Site) -> String? {
-        if let custom = site.searchURL?.trimmingCharacters(in: .whitespaces), !custom.isEmpty { return custom }
-        return knownTemplate(for: site.url)
-    }
-
-    /// 네이버 사전(*.dict.naver.com)은 "<사전 주소>/#/search?query=검색어" 형식
-    static func knownTemplate(for urlString: String) -> String? {
-        guard let url = URL(string: urlString), let host = url.host?.lowercased(),
-              host == "dict.naver.com" || host.hasSuffix(".dict.naver.com") else { return nil }
-        var path = url.path
-        while path.hasSuffix("/") { path.removeLast() }
-        return "\(url.scheme ?? "https")://\(host)\(path)/#/search?query=\(placeholder)"
-    }
-
-    static func url(template: String, query: String) -> URL? {
-        var allowed = CharacterSet.urlQueryAllowed
-        allowed.remove(charactersIn: "&+=#?/")
-        guard let encoded = query.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
-        return URL(string: template.replacingOccurrences(of: placeholder, with: encoded))
-    }
-
-    /// 사용자가 입력한 검색 주소 검사: 비어 있으면 OK(자동), 아니면 http(s) + {query} 포함
-    static func isValidTemplate(_ raw: String) -> Bool {
-        let s = raw.trimmingCharacters(in: .whitespaces)
-        if s.isEmpty { return true }
-        guard s.contains(placeholder),
-              let url = URL(string: s.replacingOccurrences(of: placeholder, with: "test")),
-              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              url.host != nil else { return false }
-        return true
-    }
-}
-
-/// 전역 단축키 (Carbon 키 코드 + Carbon 수정자 키).
-struct HotKey: Codable, Equatable {
-    var keyCode: UInt32
-    var modifiers: UInt32
-    var keyLabel: String
-
-    static let `default` = HotKey(
-        keyCode: UInt32(kVK_ANSI_D),
-        modifiers: UInt32(controlKey | optionKey),
-        keyLabel: "D"
-    )
-
-    /// 빠른 검색창 기본 단축키: ⌃⇧Space
-    static let bubbleDefault = HotKey(
-        keyCode: UInt32(kVK_Space),
-        modifiers: UInt32(controlKey | shiftKey),
-        keyLabel: "Space"
-    )
-
-    /// 1.6.x 의 기본값 (⇧Space). 저장돼 있으면 새 기본값으로 옮긴다
-    static let legacyBubbleDefault = HotKey(
-        keyCode: UInt32(kVK_Space),
-        modifiers: UInt32(shiftKey),
-        keyLabel: "Space"
-    )
-
-    var displayString: String {
-        var s = ""
-        if modifiers & UInt32(controlKey) != 0 { s += "⌃" }
-        if modifiers & UInt32(optionKey) != 0 { s += "⌥" }
-        if modifiers & UInt32(shiftKey) != 0 { s += "⇧" }
-        if modifiers & UInt32(cmdKey) != 0 { s += "⌘" }
-        return s + keyLabel
-    }
-}
 
 /// 모든 사용자 설정. UserDefaults 에 저장된다.
 final class AppSettings: ObservableObject {
@@ -223,11 +137,37 @@ final class AppSettings: ObservableObject {
     /// 최소한 한 개는 남겨 둔다
     var canRemoveSite: Bool { sites.count > 1 }
 
+    func site(withID id: UUID) -> Site? {
+        sites.first { $0.id == id }
+    }
+
+    /// 등록된 사이트들의 기본 도메인 (예: naver.com)
+    var registeredBaseDomains: Set<String> {
+        Set(sites.compactMap { $0.resolvedURL?.baseDomain })
+    }
+
     @discardableResult
     func addSite(_ site: Site) -> Bool {
         guard canAddSite else { return false }
         sites.append(site)
         return true
+    }
+
+    /// 추가/편집 시트의 저장: 편집하던 사이트(id)가 있으면 고치고, 없으면 새로 추가한다.
+    /// - Returns: 새로 추가한 사이트의 ID. 기존 사이트를 고쳤거나 개수 한도로 추가하지 못했으면 nil
+    @discardableResult
+    func saveSite(id: UUID?, name: String, url: String, searchURL: String?) -> UUID? {
+        if let id, let index = sites.firstIndex(where: { $0.id == id }) {
+            // 한 번에 바꿔야 변경 알림(탭·메뉴 다시 그리기, 저장)이 한 번만 나간다
+            var site = sites[index]
+            site.name = name
+            site.url = url
+            site.searchURL = searchURL
+            sites[index] = site
+            return nil
+        }
+        let site = Site(name: name, url: url, searchURL: searchURL)
+        return addSite(site) ? site.id : nil
     }
 
     func removeSite(_ id: UUID) {
@@ -259,10 +199,16 @@ final class AppSettings: ObservableObject {
         if !s.lowercased().hasPrefix("http://") && !s.lowercased().hasPrefix("https://") {
             s = "https://" + s
         }
-        guard let url = URL(string: s),
-              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+        guard let url = URL(string: s), url.isWebURL,
               let host = url.host, host.contains(".") || host == "localhost"
         else { return nil }
         return url.absoluteString
+    }
+}
+
+extension Publisher where Failure == Never {
+    /// 값이 바뀔 때마다(구독 시점의 현재 값은 건너뜀) 메인 스레드에서 실행한다
+    func sinkChanges(_ action: @escaping (Output) -> Void) -> AnyCancellable {
+        dropFirst().receive(on: RunLoop.main).sink(receiveValue: action)
     }
 }

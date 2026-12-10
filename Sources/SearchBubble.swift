@@ -278,32 +278,15 @@ final class QuickSearchView: NSView, NSTextFieldDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     var query: String { field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
-    var selectedSiteID: UUID? { tabPopup.selectedItem?.representedObject as? UUID }
+    var selectedSiteID: UUID? { tabPopup.selectedSiteID }
 
     func reload(sites: [Site], selectedID: UUID?) {
-        tabPopup.removeAllItems()
-        for site in sites {
-            let item = NSMenuItem(title: site.name, action: nil, keyEquivalent: "")
-            item.representedObject = site.id
-            // 드롭다운 목록에 ⌘숫자 표시 (실제 처리는 SearchBubbleController 의 키 모니터)
-            let number = tabPopup.numberOfItems + 1
-            if number <= 9 {
-                item.keyEquivalent = "\(number)"
-                item.keyEquivalentModifierMask = .command
-            }
-            if let icon = FaviconStore.shared.image(for: site)?.copy() as? NSImage {
-                icon.size = NSSize(width: 16, height: 16)
-                item.image = icon
-            }
-            tabPopup.menu?.addItem(item)
-        }
-        select(siteID: selectedID)
+        // 드롭다운 목록에 ⌘숫자 표시 (실제 처리는 SearchBubbleController 의 키 모니터)
+        tabPopup.setSites(sites, selectedID: selectedID, showsShortcuts: true)
     }
 
     func select(siteID: UUID?) {
-        guard let siteID,
-              let index = tabPopup.itemArray.firstIndex(where: { ($0.representedObject as? UUID) == siteID }) else { return }
-        tabPopup.selectItem(at: index)
+        tabPopup.selectSite(siteID)
     }
 
     /// ⌘숫자: 드롭다운에서 N번째 탭 선택 (앱의 ⌘1~⌘9 와 같은 순서). 없는 번호면 false

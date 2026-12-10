@@ -105,15 +105,24 @@ macOS에 기본으로 있는 Command Line Tools(`swiftc`, `iconutil`, `codesign`
 Sources/
   main.swift                 진입점
   AppDelegate.swift          앱 수명주기, 메인 메뉴, 창 표시/숨김, 설정 반영
-  MainWindowController.swift 사이드바+콘텐츠 분할 창, 툴바, 사이트별 WKWebView, 링크 처리
+  MainWindowController.swift 사이드바+콘텐츠 분할 창, 툴바, 탭별 WKWebView·상태, 검색, 링크 처리
+  ProgressLine.swift         툴바 아래 로딩 진행 막대
+  ErrorPage.swift            페이지를 불러오지 못했을 때 보여주는 안내 페이지
   SidebarViewController.swift 왼쪽 세로 탭 목록
-  SearchBarView.swift        상단 검색창 (탭 선택 + 검색어)
+  SearchBarView.swift        상단 검색창 (탭 선택 + 검색어), 탭 선택 드롭다운 공용 코드
+  SearchHistory.swift        검색 기록 저장·보관 기간
+  SearchHistoryDropdown.swift 검색창 아래 이전 검색어 목록
   ShortcutsSettingsView.swift 설정창 '단축키' 탭
   FaviconStore.swift         탭 파비콘 받기·저장
+  SessionCookieKeeper.swift  로그인 유지 (세션 쿠키 저장·복원)
   StatusBarController.swift  메뉴바 아이콘과 메뉴 (열기/닫기·설정·종료)
   SearchBubble.swift         스팟라이트식 빠른 검색창
   SettingsView.swift         설정 창 (SwiftUI)
   AppSettings.swift          설정 모델 (UserDefaults 저장)
+  Site.swift                 웹사이트 모델과 사이트별 검색 주소
+  AppInfo.swift              앱 이름·버전, 저장 폴더
+  Domain.swift               도메인 비교 (같은 사이트인지)
+  HotKey.swift               단축키 모델, 키 라벨
   HotKeyManager.swift        전역 단축키 (Carbon, 손쉬운 사용 권한 불필요)
   HotKeyRecorder.swift       단축키 입력 버튼
   LoginItem.swift            로그인 시 자동 실행 (SMAppService)

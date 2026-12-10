@@ -76,19 +76,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private func refreshItems() {
         let name = AppInfo.displayName
         toggleItem.title = (isWindowInFront?() ?? false) ? "\(name) 닫기" : "\(name) 열기"
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        versionItem.title = "\(name) \(version) (\(build))"
+        versionItem.title = "\(name) \(AppInfo.version ?? "?") (\(AppInfo.build ?? "?"))"
     }
 
     @objc private func toggleWindow() { onToggleWindow?() }
     @objc private func openSettings() { onOpenSettings?() }
-}
-
-enum AppInfo {
-    static var displayName: String {
-        (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
-            ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String)
-            ?? "AllDict"
-    }
 }

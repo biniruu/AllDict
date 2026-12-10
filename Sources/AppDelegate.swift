@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusBar.onOpenSettings = { [weak self] in self?.openSettings(nil) }
         statusBar.setVisible(settings.showMenuBarIcon)
 
-        HotKeyManager.shared.onTrigger = { [weak self] in self?.toggleMainWindow() }
+        HotKeyManager.shared.setHandler(.window) { [weak self] in self?.toggleMainWindow() }
         HotKeyManager.shared.setHandler(.bubble) { [weak self] in self?.toggleSearchBubble() }
         HotKeyManager.shared.update(.window, enabled: settings.hotKeyEnabled, hotKey: settings.hotKey)
         HotKeyManager.shared.update(.bubble, enabled: settings.bubbleHotKeyEnabled, hotKey: settings.bubbleHotKey)
@@ -74,18 +74,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func bindSettings() {
         settings.$showMenuBarIcon
-            .dropFirst()
-            .receive(on: RunLoop.main)
-            .sink { [weak self] visible in
+            .sinkChanges { [weak self] visible in
                 if !visible { self?.searchBubble.close() }
                 self?.statusBar.setVisible(visible)
             }
             .store(in: &cancellables)
 
         settings.$showDockIcon
-            .dropFirst()
-            .receive(on: RunLoop.main)
-            .sink { [weak self] show in
+            .sinkChanges { [weak self] show in
                 // 창을 꺼 둔 상태(메뉴바에만 있음)면 Dock 은 다음에 창을 열 때 반영
                 guard let self, !self.isInMenuBarOnlyState else { return }
                 self.applyDockIcon(show)
@@ -93,21 +89,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .store(in: &cancellables)
 
         settings.$sites
-            .dropFirst()
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.rebuildSitesMenu() }
+            .sinkChanges { [weak self] _ in self?.rebuildSitesMenu() }
             .store(in: &cancellables)
 
         Publishers.CombineLatest(settings.$hotKeyEnabled, settings.$hotKey)
-            .dropFirst()
-            .receive(on: RunLoop.main)
-            .sink { enabled, hotKey in HotKeyManager.shared.update(.window, enabled: enabled, hotKey: hotKey) }
+            .sinkChanges { enabled, hotKey in HotKeyManager.shared.update(.window, enabled: enabled, hotKey: hotKey) }
             .store(in: &cancellables)
 
         Publishers.CombineLatest(settings.$bubbleHotKeyEnabled, settings.$bubbleHotKey)
-            .dropFirst()
-            .receive(on: RunLoop.main)
-            .sink { enabled, hotKey in HotKeyManager.shared.update(.bubble, enabled: enabled, hotKey: hotKey) }
+            .sinkChanges { enabled, hotKey in HotKeyManager.shared.update(.bubble, enabled: enabled, hotKey: hotKey) }
             .store(in: &cancellables)
     }
 
@@ -149,10 +139,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
     }
 
-    func showMainWindow() {
-        guard let window = mainWindow else { return }
+    /// 창을 보이기 전에: 메뉴바 전용 상태를 끝내고, 숨긴(⌘H·⌘Q) 앱을 다시 보이게
+    private func prepareToShowWindow() {
         leaveMenuBarOnlyState()
         if NSApp.isHidden { NSApp.unhide(nil) }
+    }
+
+    func showMainWindow() {
+        guard let window = mainWindow else { return }
+        prepareToShowWindow()
         if window.isMiniaturized { window.deminiaturize(nil) }
         activateApp()
         window.makeKeyAndOrderFront(nil)
@@ -207,8 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settingsWindowController == nil {
             settingsWindowController = SettingsWindowController()
         }
-        leaveMenuBarOnlyState()
-        if NSApp.isHidden { NSApp.unhide(nil) }
+        prepareToShowWindow()
         activateApp()
         settingsWindowController?.showWindow(nil)
         settingsWindowController?.window?.makeKeyAndOrderFront(nil)

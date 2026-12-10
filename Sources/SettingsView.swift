@@ -73,8 +73,7 @@ struct GeneralSettingsView: View {
                 Toggle("Dock에 아이콘 표시", isOn: $settings.showDockIcon)
                     .disabled(settings.showDockIcon && !settings.showMenuBarIcon)
                 Text("창을 닫아도 앱은 종료되지 않고 메뉴바에서 계속 실행됩니다. 메뉴바 아이콘을 클릭하면 창 열기/닫기·설정·종료 메뉴가 나타납니다. ⌘Q 는 앱을 종료하지 않고 창만 끕니다(Dock·⌘Tab 에서도 사라지고 메뉴바 아이콘만 남음). 두 아이콘을 모두 끌 수는 없습니다.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .settingsNote()
             }
 
             Section("단축키") {
@@ -85,8 +84,7 @@ struct GeneralSettingsView: View {
                     errorLabel(error)
                 } else {
                     Text("어느 앱을 쓰고 있든 스팟라이트처럼 화면 위쪽 가운데에 검색창이 뜹니다. 검색하면 AllDict 창이 맨 앞에 나타나고, esc 를 누르면 닫힙니다.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .settingsNote()
                 }
 
                 Toggle("단축키로 앱 열기/숨기기", isOn: $settings.hotKeyEnabled)
@@ -97,8 +95,7 @@ struct GeneralSettingsView: View {
                 }
 
                 Text("단축키 버튼을 클릭한 뒤 원하는 키 조합을 누르세요. ⌘, ⌃, ⌥ 중 하나 이상을 포함해야 합니다(⇧Space 는 예외). Esc: 취소, 초기화: 기본 단축키로 되돌리기")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .settingsNote()
             }
 
             Section("검색 기록") {
@@ -108,8 +105,7 @@ struct GeneralSettingsView: View {
                     }
                 }
                 Text("검색창에서 검색한 검색어를 최대 \(SearchHistory.maxCount)개까지 이 Mac에만 저장합니다. 기간을 줄이면 지난 기록은 바로 삭제됩니다.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .settingsNote()
                 LabeledContent("저장된 검색어 \(history.entries.count)개") {
                     Button("모두 지우기…") { confirmClearHistory = true }
                         .disabled(history.entries.isEmpty)
@@ -126,8 +122,7 @@ struct GeneralSettingsView: View {
                         }
                     }
                 Text("사이트에서 ‘로그인 상태 유지’를 선택하지 않아도, 등록된 사이트의 로그인 정보(세션 쿠키)를 이 Mac에만 저장해 다음 실행 때 복원합니다. 사이트에서 로그아웃하면 함께 지워집니다.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .settingsNote()
             }
 
             Section("웹페이지") {
@@ -237,7 +232,7 @@ struct SitesSettingsView: View {
             .listStyle(.bordered(alternatesRowBackgrounds: true))
 
             HStack(spacing: 6) {
-                Button { editing = SiteDraft(siteID: nil, name: "", url: "", searchURL: "") } label: {
+                Button { editing = SiteDraft(site: nil) } label: {
                     Image(systemName: "plus")
                 }
                 .help(settings.canAddSite ? "웹사이트 추가" : AppSettings.siteLimitMessage)
@@ -258,7 +253,7 @@ struct SitesSettingsView: View {
                     .disabled(!canMove(by: 1))
 
                 Button("편집…") {
-                    if let site = settings.sites.first(where: { $0.id == selection }) { edit(site) }
+                    if let site = selection.flatMap(settings.site(withID:)) { edit(site) }
                 }
                 .disabled(selection == nil)
 
@@ -270,7 +265,9 @@ struct SitesSettingsView: View {
         .padding(20)
         .sheet(item: $editing) { draft in
             SiteEditorView(draft: draft) { name, url, searchURL in
-                save(draft: draft, name: name, url: url, searchURL: searchURL)
+                if let newID = settings.saveSite(id: draft.siteID, name: name, url: url, searchURL: searchURL) {
+                    selection = newID
+                }
             }
         }
         .alert("기본 웹사이트로 복원할까요?", isPresented: $confirmReset) {
@@ -282,21 +279,7 @@ struct SitesSettingsView: View {
     }
 
     private func edit(_ site: Site) {
-        editing = SiteDraft(siteID: site.id, name: site.name, url: site.url, searchURL: site.searchURL ?? "")
-    }
-
-    private func save(draft: SiteDraft, name: String, url: String, searchURL: String?) {
-        if let id = draft.siteID, let index = settings.sites.firstIndex(where: { $0.id == id }) {
-            // 한 번에 바꿔야 변경 알림(탭·메뉴 다시 그리기, 저장)이 한 번만 나간다
-            var site = settings.sites[index]
-            site.name = name
-            site.url = url
-            site.searchURL = searchURL
-            settings.sites[index] = site
-        } else {
-            let site = Site(name: name, url: url, searchURL: searchURL)
-            if settings.addSite(site) { selection = site.id }
-        }
+        editing = SiteDraft(site: site)
     }
 
     private func remove(_ id: UUID) {
@@ -323,6 +306,14 @@ struct SiteDraft: Identifiable {
     var name: String
     var url: String
     var searchURL: String
+
+    /// site 가 nil 이면 새 사이트를 추가하는 빈 값
+    init(site: Site?) {
+        siteID = site?.id
+        name = site?.name ?? ""
+        url = site?.url ?? ""
+        searchURL = site?.searchURL ?? ""
+    }
 }
 
 struct SiteEditorView: View {
@@ -377,8 +368,7 @@ struct SiteEditorView: View {
             Text(autoSearchTemplate != nil
                  ? "검색 주소를 비워 두면 위의 주소 형식이 자동으로 쓰입니다."
                  : "검색 주소는 선택 사항입니다. 검색어 자리에 {query} 를 넣으세요. 예: https://example.com/search?q={query}\n비워 두면 페이지 안의 검색창을 찾아 검색합니다.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .settingsNote()
 
             if !searchURLValid {
                 Label("검색 주소는 http(s) 주소이고 {query} 를 포함해야 합니다.", systemImage: "exclamationmark.triangle")
@@ -415,5 +405,13 @@ struct SiteEditorView: View {
         }
         .padding(20)
         .frame(width: 480)
+    }
+}
+
+extension View {
+    /// 설정 항목 아래의 회색 설명 글 (길면 줄바꿈)
+    func settingsNote() -> some View {
+        font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

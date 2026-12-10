@@ -68,31 +68,16 @@ final class SearchBarView: NSView, NSSearchFieldDelegate {
         searchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    var selectedSiteID: UUID? {
-        tabPopup.selectedItem?.representedObject as? UUID
-    }
+    var selectedSiteID: UUID? { tabPopup.selectedSiteID }
 
     /// 탭 목록 갱신 (파비콘 포함)
     func reload(sites: [Site], selectedID: UUID?) {
-        tabPopup.removeAllItems()
-        for site in sites {
-            let item = NSMenuItem(title: site.name, action: nil, keyEquivalent: "")
-            item.representedObject = site.id
-            if let icon = FaviconStore.shared.image(for: site)?.copy() as? NSImage {
-                icon.size = NSSize(width: 16, height: 16)
-                item.image = icon
-            }
-            tabPopup.menu?.addItem(item)
-        }
-        select(siteID: selectedID)
+        tabPopup.setSites(sites, selectedID: selectedID)
     }
 
     /// 드롭다운 선택을 바꾼다 (검색은 하지 않음)
     func select(siteID: UUID?) {
-        guard let siteID else { return }
-        if let index = tabPopup.itemArray.firstIndex(where: { ($0.representedObject as? UUID) == siteID }) {
-            tabPopup.selectItem(at: index)
-        }
+        tabPopup.selectSite(siteID)
     }
 
     func focus() {
@@ -133,5 +118,37 @@ final class SearchBarView: NSView, NSSearchFieldDelegate {
         }
         history.reset()
         onSubmit?(id, query)
+    }
+}
+
+/// 검색창의 [검색할 탭 ▾] 드롭다운. 항목마다 사이트 ID 를 담는다 (툴바 검색창·빠른 검색창 공용)
+extension NSPopUpButton {
+    /// 사이트 목록으로 항목을 다시 채운다 (파비콘 포함). showsShortcuts 면 처음 9개에 ⌘숫자를 표시
+    func setSites(_ sites: [Site], selectedID: UUID?, showsShortcuts: Bool = false) {
+        removeAllItems()
+        for (index, site) in sites.enumerated() {
+            let item = NSMenuItem(title: site.name, action: nil, keyEquivalent: "")
+            item.representedObject = site.id
+            if showsShortcuts && index < 9 {
+                item.keyEquivalent = "\(index + 1)"
+                item.keyEquivalentModifierMask = .command
+            }
+            if let icon = FaviconStore.shared.image(for: site)?.copy() as? NSImage {
+                icon.size = NSSize(width: 16, height: 16)
+                item.image = icon
+            }
+            menu?.addItem(item)
+        }
+        selectSite(selectedID)
+    }
+
+    var selectedSiteID: UUID? {
+        selectedItem?.representedObject as? UUID
+    }
+
+    /// 그 사이트의 항목을 고른다 (목록에 없으면 그대로 둔다)
+    func selectSite(_ id: UUID?) {
+        guard let id, let index = itemArray.firstIndex(where: { ($0.representedObject as? UUID) == id }) else { return }
+        selectItem(at: index)
     }
 }

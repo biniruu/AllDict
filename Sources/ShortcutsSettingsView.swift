@@ -9,25 +9,18 @@ struct ShortcutsSettingsView: View {
     var body: some View {
         Form {
             Section {
-                if settings.hotKeyEnabled {
-                    ShortcutRow("AllDict 창 열기/숨기기", keys: Self.keys(of: settings.hotKey))
-                } else {
-                    ShortcutRow("AllDict 창 열기/숨기기", note: "꺼짐 — 일반 탭에서 켜고 키를 바꿀 수 있습니다")
-                }
+                globalShortcutRow("AllDict 창 열기/숨기기",
+                                  hotKey: settings.hotKey, enabled: settings.hotKeyEnabled)
             } header: {
                 Text("어디서나 (전역 단축키)")
             } footer: {
                 Text("다른 앱을 쓰는 중에도 동작합니다. 창이 열리면 바로 검색어를 입력할 수 있습니다.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .sectionFooterNote()
             }
 
             Section {
-                if settings.bubbleHotKeyEnabled {
-                    ShortcutRow("빠른 검색창 열기/닫기 (어디서나)", keys: Self.keys(of: settings.bubbleHotKey))
-                } else {
-                    ShortcutRow("빠른 검색창 열기/닫기 (어디서나)", note: "꺼짐 — 일반 탭에서 켜고 키를 바꿀 수 있습니다")
-                }
+                globalShortcutRow("빠른 검색창 열기/닫기 (어디서나)",
+                                  hotKey: settings.bubbleHotKey, enabled: settings.bubbleHotKeyEnabled)
                 ShortcutRow("검색할 탭 바꾸기", keys: ["⌘", "1~9"], note: "앱 창은 그대로")
                 ShortcutRow("검색", keys: ["↩"], note: "또는 돋보기 버튼")
                 ShortcutRow("빠른 검색창 닫기", keys: ["esc"], note: "또는 바깥 클릭")
@@ -35,8 +28,7 @@ struct ShortcutsSettingsView: View {
                 Text("빠른 검색창")
             } footer: {
                 Text("스팟라이트처럼 화면 위쪽 가운데에 뜹니다. 어느 앱을 쓰고 있든, AllDict 창이 열려 있든 닫혀 있든 같은 검색창이 뜨고, 검색하면 AllDict 창이 맨 앞에 나타납니다.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .sectionFooterNote()
             }
 
             Section("검색") {
@@ -57,8 +49,7 @@ struct ShortcutsSettingsView: View {
             } footer: {
                 if settings.sites.count > 9 {
                     Text("숫자 단축키는 사이드바 위에서부터 9번째 탭까지 쓸 수 있습니다.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                        .sectionFooterNote()
                 }
             }
 
@@ -75,8 +66,7 @@ struct ShortcutsSettingsView: View {
                 Text("페이지")
             } footer: {
                 Text("초기화(검색어 삭제, 모든 탭을 처음 페이지로)는 툴바 오른쪽 버튼이나 보기 메뉴에서 실행합니다.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .sectionFooterNote()
             }
 
             Section("창") {
@@ -103,11 +93,19 @@ struct ShortcutsSettingsView: View {
         .formStyle(.grouped)
     }
 
-    /// 전역 단축키를 키 단위로 나눈다 (예: ⌃⌥D → ["⌃", "⌥", "D"])
-    private static func keys(of hotKey: HotKey) -> [String] {
-        let display = hotKey.displayString
-        let modifiers = display.dropLast(hotKey.keyLabel.count).map(String.init)
-        return modifiers + [hotKey.keyLabel]
+    /// 전역 단축키 한 줄: 켜져 있으면 키를 키 단위로 나눠 보이고 (예: ⌃⌥D → [⌃] [⌥] [D]), 꺼져 있으면 안내
+    private func globalShortcutRow(_ title: String, hotKey: HotKey, enabled: Bool) -> ShortcutRow {
+        enabled
+            ? ShortcutRow(title, keys: hotKey.modifierSymbols + [hotKey.keyLabel])
+            : ShortcutRow(title, note: "꺼짐 — 일반 탭에서 켜고 키를 바꿀 수 있습니다")
+    }
+}
+
+private extension View {
+    /// 섹션 아래의 회색 설명 글 (왼쪽 정렬)
+    func sectionFooterNote() -> some View {
+        font(.caption).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

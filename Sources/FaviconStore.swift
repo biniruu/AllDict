@@ -13,18 +13,16 @@ final class FaviconStore {
     private var inFlight = Set<UUID>()
 
     private var folder: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent(Bundle.main.bundleIdentifier ?? "AllDict", isDirectory: true)
-            .appendingPathComponent("Favicons", isDirectory: true)
+        AppInfo.supportDirectory.appendingPathComponent("Favicons", isDirectory: true)
     }
 
-    private func fileURL(for site: Site) -> URL {
-        folder.appendingPathComponent(site.id.uuidString + ".png")
+    private func fileURL(for siteID: UUID) -> URL {
+        folder.appendingPathComponent(siteID.uuidString + ".png")
     }
 
     func image(for site: Site) -> NSImage? {
         if let cached = memory[site.id] { return cached }
-        if let data = try? Data(contentsOf: fileURL(for: site)), let image = NSImage(data: data) {
+        if let data = try? Data(contentsOf: fileURL(for: site.id)), let image = NSImage(data: data) {
             memory[site.id] = image
             return image
         }
@@ -34,7 +32,7 @@ final class FaviconStore {
     /// 주소가 바뀐 사이트는 아이콘을 다시 받도록 지운다
     func invalidate(siteID: UUID) {
         memory[siteID] = nil
-        try? FileManager.default.removeItem(at: folder.appendingPathComponent(siteID.uuidString + ".png"))
+        try? FileManager.default.removeItem(at: fileURL(for: siteID))
     }
 
     /// 페이지 로드가 끝났을 때 호출. 아직 아이콘이 없을 때만 받는다.
@@ -59,8 +57,7 @@ final class FaviconStore {
         webView.evaluateJavaScript(script) { [weak self] result, _ in
             guard let self else { return }
             let fallback = site.resolvedURL.flatMap { URL(string: "/favicon.ico", relativeTo: $0)?.absoluteURL }
-            guard let url = (result as? String).flatMap(URL.init(string:)) ?? fallback,
-                  ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
+            guard let url = (result as? String).flatMap(URL.init(string:)) ?? fallback, url.isWebURL else {
                 self.inFlight.remove(site.id)
                 return
             }
@@ -75,7 +72,7 @@ final class FaviconStore {
             inFlight.insert(site.id)
             let fallback = URL(string: "/favicon.ico", relativeTo: pageURL)?.absoluteURL
             var request = URLRequest(url: pageURL, timeoutInterval: 15)
-            request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+            request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) \(AppInfo.safariToken)",
                              forHTTPHeaderField: "User-Agent")
             URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
                 let base = response?.url ?? pageURL
@@ -124,11 +121,7 @@ final class FaviconStore {
 
     private func download(_ url: URL, for site: Site, fallback: URL?) {
         // 페이지 HTML 에 적힌 아이콘 주소가 file: 등이면 로컬 파일을 읽게 되므로 http(s) 만 받는다
-        guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
-            if let fallback, fallback != url { download(fallback, for: site, fallback: nil) }
-            else { inFlight.remove(site.id) }
-            return
-        }
+        guard url.isWebURL else { return retry(fallback, insteadOf: url, for: site) }
         URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in
             let statusOK = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
             let data = statusOK ? data.flatMap { $0.count <= Self.maxIconBytes ? $0 : nil } : nil
@@ -138,13 +131,20 @@ final class FaviconStore {
                     self.store(image, for: site)
                     self.inFlight.remove(site.id)
                     self.onUpdate?(site.id)
-                } else if let fallback, fallback != url {
-                    self.download(fallback, for: site, fallback: nil)
                 } else {
-                    self.inFlight.remove(site.id)
+                    self.retry(fallback, insteadOf: url, for: site)
                 }
             }
         }.resume()
+    }
+
+    /// 아이콘을 받지 못했을 때: 대신 쓸 주소가 있으면 그 주소로 한 번 더, 없으면 그만둔다
+    private func retry(_ fallback: URL?, insteadOf url: URL, for site: Site) {
+        if let fallback, fallback != url {
+            download(fallback, for: site, fallback: nil)
+        } else {
+            inFlight.remove(site.id)
+        }
     }
 
     /// 32×32 PNG 로 줄여 저장
@@ -165,7 +165,7 @@ final class FaviconStore {
 
         if let png = rep.representation(using: .png, properties: [:]) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try? png.write(to: fileURL(for: site), options: .atomic)
+            try? png.write(to: fileURL(for: site.id), options: .atomic)
         }
     }
 }

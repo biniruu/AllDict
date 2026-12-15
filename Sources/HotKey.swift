@@ -1,7 +1,7 @@
 import Cocoa
 import Carbon.HIToolbox
 
-/// 전역 단축키 (Carbon 키 코드 + Carbon 수정자 키).
+/// 단축키 (Carbon 키 코드 + Carbon 수정자 키). 전역 단축키와 메뉴 단축키에 함께 쓴다.
 struct HotKey: Codable, Equatable {
     var keyCode: UInt32
     var modifiers: UInt32
@@ -40,6 +40,58 @@ struct HotKey: Codable, Equatable {
     var displayString: String {
         modifierSymbols.joined() + keyLabel
     }
+
+    /// 같은 키 조합인지 (표시용 라벨은 비교하지 않음)
+    func matches(_ other: HotKey) -> Bool {
+        keyCode == other.keyCode && modifiers == other.modifiers
+    }
+}
+
+extension HotKey {
+    /// label 을 생략하면 키 코드에 맞는 라벨
+    init(_ keyCode: Int, _ modifiers: Int, label: String? = nil) {
+        self.init(keyCode: UInt32(keyCode), modifiers: UInt32(modifiers),
+                  keyLabel: label ?? KeyLabel.label(for: UInt16(keyCode)) ?? "?")
+    }
+
+    /// 누른 키 조합
+    init(event: NSEvent) {
+        self.init(keyCode: UInt32(event.keyCode),
+                  modifiers: KeyLabel.carbonModifiers(from: event.modifierFlags),
+                  keyLabel: KeyLabel.label(for: event.keyCode)
+                      ?? event.charactersIgnoringModifiers?.uppercased() ?? "?")
+    }
+
+    /// 메뉴 항목의 수정자 키
+    var modifierFlags: NSEvent.ModifierFlags {
+        var flags: NSEvent.ModifierFlags = []
+        if modifiers & UInt32(cmdKey) != 0 { flags.insert(.command) }
+        if modifiers & UInt32(optionKey) != 0 { flags.insert(.option) }
+        if modifiers & UInt32(controlKey) != 0 { flags.insert(.control) }
+        if modifiers & UInt32(shiftKey) != 0 { flags.insert(.shift) }
+        return flags
+    }
+
+    /// 메뉴 항목의 keyEquivalent 글자
+    var menuKeyEquivalent: String {
+        if KeyLabel.isFunctionKey(UInt16(truncatingIfNeeded: keyCode)), let number = Int(keyLabel.dropFirst()),
+           let scalar = UnicodeScalar(NSF1FunctionKey + number - 1) {
+            return String(Character(scalar))
+        }
+        return Self.specialKeyEquivalents[Int(keyCode)] ?? keyLabel.lowercased()
+    }
+
+    private static let specialKeyEquivalents: [Int: String] = {
+        func functionKey(_ code: Int) -> String { UnicodeScalar(code).map { String(Character($0)) } ?? "" }
+        return [
+            kVK_Space: " ", kVK_Return: "\r", kVK_Tab: "\t", kVK_Delete: "\u{8}", kVK_Escape: "\u{1B}",
+            kVK_ForwardDelete: functionKey(NSDeleteFunctionKey),
+            kVK_LeftArrow: functionKey(NSLeftArrowFunctionKey), kVK_RightArrow: functionKey(NSRightArrowFunctionKey),
+            kVK_UpArrow: functionKey(NSUpArrowFunctionKey), kVK_DownArrow: functionKey(NSDownArrowFunctionKey),
+            kVK_Home: functionKey(NSHomeFunctionKey), kVK_End: functionKey(NSEndFunctionKey),
+            kVK_PageUp: functionKey(NSPageUpFunctionKey), kVK_PageDown: functionKey(NSPageDownFunctionKey),
+        ]
+    }()
 }
 
 /// 가상 키 코드 → 화면 표시용 라벨. (한글 입력 상태에서도 영문 라벨을 얻기 위해 직접 매핑)

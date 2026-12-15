@@ -9,14 +9,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let searchBubble = SearchBubbleController()
     private var cancellables = Set<AnyCancellable>()
     private let sitesMenu = NSMenu(title: "사이트")
+    private let menuShortcuts = MenuShortcuts()
+    /// 이번 실행에서 창을 띄울지
+    private var opensWindowOnLaunch = true
 
     private var mainWindow: NSWindow? { mainWindowController?.window }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // 창 없이 실행하면 처음부터 메뉴바에만 있는 상태 (⌘Q 로 창을 끈 것과 같음)
-        NSApp.setActivationPolicy(settings.showDockIcon && settings.showWindowOnLaunch ? .regular : .accessory)
-        isInMenuBarOnlyState = !settings.showWindowOnLaunch
+        // 로그인(부팅)하면서 자동으로 실행됐으면 설정과 관계없이 창을 띄우지 않는다
+        opensWindowOnLaunch = !LoginItem.wasLaunchedAtLogin() && settings.showWindowOnLaunch
+        // 창 없이 실행하면 처음부터 메뉴바에만 있는 상태 (⌘Q 로 창을 끈 것과 같음).
+        // 메뉴바 아이콘을 꺼 두었으면 앱을 열 방법이 없어지므로 Dock 아이콘은 남긴다
+        isInMenuBarOnlyState = !opensWindowOnLaunch && settings.showMenuBarIcon
+        NSApp.setActivationPolicy(settings.showDockIcon && !isInMenuBarOnlyState ? .regular : .accessory)
         buildMainMenu()
+        menuShortcuts.startMonitoring()
 
         // 저장해 둔 로그인(세션 쿠키)을 먼저 복원한 뒤 페이지를 불러온다
         SessionCookieKeeper.shared.restore { [weak self] in self?.finishLaunching() }
@@ -43,8 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         HotKeyManager.shared.update(.bubble, enabled: settings.bubbleHotKeyEnabled, hotKey: settings.bubbleHotKey)
 
         bindSettings()
+        menuShortcuts.apply()   // 실행을 마치면서 macOS 가 메뉴에 자동으로 넣은 항목까지 반영
 
-        if settings.showWindowOnLaunch {
+        if opensWindowOnLaunch {
             showMainWindow()
         }
     }
@@ -90,6 +98,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         settings.$sites
             .sinkChanges { [weak self] _ in self?.rebuildSitesMenu() }
+            .store(in: &cancellables)
+
+        settings.$customShortcuts
+            .sinkChanges { [weak self] _ in self?.menuShortcuts.apply() }
             .store(in: &cancellables)
 
         Publishers.CombineLatest(settings.$hotKeyEnabled, settings.$hotKey)
@@ -237,16 +249,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         appMenu.addItem(withTitle: "\(appName)에 관하여",
                         action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "설정…", action: #selector(openSettings(_:)), keyEquivalent: ",")
+        addItem(.openSettings, title: "설정…", action: #selector(openSettings(_:)), to: appMenu)
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "\(appName) 가리기", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        let hideOthers = appMenu.addItem(withTitle: "기타 가리기",
-                                         action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
-        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        addItem(.hideApp, title: "\(appName) 가리기", action: #selector(NSApplication.hide(_:)), to: appMenu)
+        addItem(.hideOthers, title: "기타 가리기", action: #selector(NSApplication.hideOtherApplications(_:)), to: appMenu)
         appMenu.addItem(withTitle: "모두 보기", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         // ⌘Q 는 종료가 아니라 창 끄기 (앱은 메뉴바에 남음). 진짜 종료는 단축키 없이
-        appMenu.addItem(withTitle: "\(appName) 창 끄기", action: #selector(hideAppWindows(_:)), keyEquivalent: "q")
+        addItem(.hideWindow, title: "\(appName) 창 끄기", action: #selector(hideAppWindows(_:)), to: appMenu)
         appMenu.addItem(withTitle: "\(appName) 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         addSubmenu(appMenu, to: mainMenu)
 
@@ -264,28 +274,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // 보기
         let viewMenu = NSMenu(title: "보기")
-        viewMenu.addItem(withTitle: "새로 고침", action: #selector(MainWindowController.reloadPage(_:)), keyEquivalent: "r")
-        viewMenu.addItem(withTitle: "뒤로", action: #selector(MainWindowController.goBackPage(_:)), keyEquivalent: "[")
-        viewMenu.addItem(withTitle: "앞으로", action: #selector(MainWindowController.goForwardPage(_:)), keyEquivalent: "]")
-        let home = viewMenu.addItem(withTitle: "처음 페이지로", action: #selector(MainWindowController.goHome(_:)), keyEquivalent: "h")
-        home.keyEquivalentModifierMask = [.command, .shift]
+        addItem(.reload, title: "새로 고침", action: #selector(MainWindowController.reloadPage(_:)), to: viewMenu)
+        addItem(.back, title: "뒤로", action: #selector(MainWindowController.goBackPage(_:)), to: viewMenu)
+        addItem(.forward, title: "앞으로", action: #selector(MainWindowController.goForwardPage(_:)), to: viewMenu)
+        addItem(.home, title: "처음 페이지로", action: #selector(MainWindowController.goHome(_:)), to: viewMenu)
         viewMenu.addItem(.separator())
-        viewMenu.addItem(withTitle: "확대", action: #selector(MainWindowController.zoomIn(_:)), keyEquivalent: "+")
+        addItem(.zoomIn, title: "확대", action: #selector(MainWindowController.zoomIn(_:)), to: viewMenu)
         let zoomInAlt = viewMenu.addItem(withTitle: "확대", action: #selector(MainWindowController.zoomIn(_:)), keyEquivalent: "=")
         zoomInAlt.isAlternate = false
         zoomInAlt.isHidden = true
         zoomInAlt.allowsKeyEquivalentWhenHidden = true
-        viewMenu.addItem(withTitle: "축소", action: #selector(MainWindowController.zoomOut(_:)), keyEquivalent: "-")
-        viewMenu.addItem(withTitle: "실제 크기", action: #selector(MainWindowController.actualSize(_:)), keyEquivalent: "0")
+        addItem(.zoomOut, title: "축소", action: #selector(MainWindowController.zoomOut(_:)), to: viewMenu)
+        addItem(.actualSize, title: "실제 크기", action: #selector(MainWindowController.actualSize(_:)), to: viewMenu)
         viewMenu.addItem(.separator())
         viewMenu.addItem(withTitle: "초기화", action: #selector(MainWindowController.resetAll(_:)), keyEquivalent: "")
-        viewMenu.addItem(withTitle: "검색창으로 이동", action: #selector(MainWindowController.focusSearchField(_:)),
-                         keyEquivalent: "l")
-        let sidebarToggle = viewMenu.addItem(withTitle: "사이드바 보기/가리기",
-                                             action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s")
-        sidebarToggle.keyEquivalentModifierMask = [.command, .control]
-        let full = viewMenu.addItem(withTitle: "전체 화면", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
-        full.keyEquivalentModifierMask = [.command, .control]
+        addItem(.focusSearch, title: "검색창으로 이동", action: #selector(MainWindowController.focusSearchField(_:)), to: viewMenu)
+        addItem(.toggleSidebar, title: "사이드바 보기/가리기",
+                action: #selector(NSSplitViewController.toggleSidebar(_:)), to: viewMenu)
+        addItem(.fullScreen, title: "전체 화면", action: #selector(NSWindow.toggleFullScreen(_:)), to: viewMenu)
         addSubmenu(viewMenu, to: mainMenu)
 
         // 사이트 (탭)
@@ -295,9 +301,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // 윈도우
         let windowMenu = NSMenu(title: "윈도우")
-        windowMenu.addItem(withTitle: "\(appName) 창 보기", action: #selector(showMainWindowAction(_:)), keyEquivalent: "0")
-            .keyEquivalentModifierMask = [.command, .option]
-        windowMenu.addItem(withTitle: "최소화", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        addItem(.showWindow, title: "\(appName) 창 보기", action: #selector(showMainWindowAction(_:)), to: windowMenu)
+        addItem(.minimize, title: "최소화", action: #selector(NSWindow.performMiniaturize(_:)), to: windowMenu)
         windowMenu.addItem(withTitle: "확대/축소", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         // ⌘W 는 아무 동작도 하지 않는다 (창 끄기는 ⌘Q)
         windowMenu.addItem(withTitle: "닫기", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "")
@@ -305,6 +310,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.windowsMenu = windowMenu
 
         NSApp.mainMenu = mainMenu
+        menuShortcuts.apply()
+    }
+
+    /// 설정에서 단축키를 바꿀 수 있는 메뉴 항목 추가
+    @discardableResult
+    private func addItem(_ command: MenuCommand, title: String, action: Selector, to menu: NSMenu) -> NSMenuItem {
+        let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+        menuShortcuts.bind(item, to: command)
+        return item
     }
 
     private func addSubmenu(_ submenu: NSMenu, to menu: NSMenu) {
@@ -328,12 +342,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             sitesMenu.addItem(item)
         }
         sitesMenu.addItem(.separator())
-        let next = sitesMenu.addItem(withTitle: "다음 탭", action: #selector(selectNextTabAction(_:)), keyEquivalent: "\t")
-        next.keyEquivalentModifierMask = [.control]
-        next.target = self
-        let prev = sitesMenu.addItem(withTitle: "이전 탭", action: #selector(selectPreviousTabAction(_:)), keyEquivalent: "\t")
-        prev.keyEquivalentModifierMask = [.control, .shift]
-        prev.target = self
+        addItem(.nextTab, title: "다음 탭", action: #selector(selectNextTabAction(_:)), to: sitesMenu).target = self
+        addItem(.previousTab, title: "이전 탭", action: #selector(selectPreviousTabAction(_:)), to: sitesMenu).target = self
+        menuShortcuts.apply([.nextTab, .previousTab])
         sitesMenu.addItem(.separator())
         let manage = sitesMenu.addItem(withTitle: "웹사이트 관리…", action: #selector(openSettings(_:)), keyEquivalent: "")
         manage.target = self

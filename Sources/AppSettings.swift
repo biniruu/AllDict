@@ -20,6 +20,7 @@ final class AppSettings: ObservableObject {
         static let hotKey = "hotKey"
         static let bubbleHotKeyEnabled = "bubbleHotKeyEnabled"
         static let bubbleHotKey = "bubbleHotKey"
+        static let customShortcuts = "customShortcuts"
         static let openExternalLinksInBrowser = "openExternalLinksInBrowser"
         static let lastSelectedSiteID = "lastSelectedSiteID"
         static let preferKoreanContent = "preferKoreanContent"
@@ -53,6 +54,10 @@ final class AppSettings: ObservableObject {
     }
     @Published var bubbleHotKey: HotKey {
         didSet { saveCodable(bubbleHotKey, forKey: Key.bubbleHotKey) }
+    }
+    /// 기본값에서 바꾼 메뉴 단축키만 저장 (MenuCommand.rawValue → 단축키)
+    @Published private(set) var customShortcuts: [String: HotKey] {
+        didSet { saveCodable(customShortcuts, forKey: Key.customShortcuts) }
     }
     @Published var openExternalLinksInBrowser: Bool {
         didSet { defaults.set(openExternalLinksInBrowser, forKey: Key.openExternalLinksInBrowser) }
@@ -109,6 +114,7 @@ final class AppSettings: ObservableObject {
         } else {
             bubbleHotKey = storedBubbleKey ?? .bubbleDefault
         }
+        customShortcuts = Self.loadCodable(from: defaults, forKey: Key.customShortcuts) ?? [:]
         openExternalLinksInBrowser = defaults.bool(forKey: Key.openExternalLinksInBrowser)
         preferKoreanContent = defaults.bool(forKey: Key.preferKoreanContent)
         keepLoginAcrossLaunches = defaults.bool(forKey: Key.keepLoginAcrossLaunches)
@@ -177,6 +183,64 @@ final class AppSettings: ObservableObject {
 
     func resetSitesToDefault() {
         sites = Self.defaultSites.map { Site(name: $0.name, url: $0.url) }
+    }
+
+    // MARK: - 단축키
+
+    func hotKey(for id: ShortcutID) -> HotKey {
+        switch id {
+        case .global(.window): return hotKey
+        case .global(.bubble): return bubbleHotKey
+        case .command(let command): return customShortcuts[command.rawValue] ?? command.defaultHotKey
+        }
+    }
+
+    func isDefaultHotKey(_ id: ShortcutID) -> Bool {
+        hotKey(for: id).matches(id.defaultHotKey)
+    }
+
+    /// 단축키를 바꾼다.
+    /// - Returns: 다른 단축키와 겹쳐 바꾸지 못했으면 그 이유. 바꿨으면 nil
+    func changeHotKey(_ newValue: HotKey, for id: ShortcutID) -> String? {
+        if let owner = shortcutTitle(using: newValue, except: id) {
+            return "‘\(newValue.displayString)’ 는 이미 ‘\(owner)’ 단축키로 쓰고 있습니다. 다른 키 조합을 지정하세요."
+        }
+        switch id {
+        case .global(.window): hotKey = newValue
+        case .global(.bubble): bubbleHotKey = newValue
+        case .command(let command):
+            let isDefault = ([command.defaultHotKey] + command.defaultAliases).contains { $0.matches(newValue) }
+            customShortcuts[command.rawValue] = isDefault ? nil : newValue
+        }
+        return nil
+    }
+
+    /// 기본 단축키로 되돌린다. 그 사이 다른 기능이 그 키를 쓰고 있으면 되돌리지 못한 이유를 돌려준다
+    func resetHotKey(_ id: ShortcutID) -> String? {
+        changeHotKey(id.defaultHotKey, for: id)
+    }
+
+    /// 모든 단축키를 기본값으로 (전역 단축키를 켜고 끈 상태는 그대로)
+    func resetAllHotKeys() {
+        hotKey = .default
+        bubbleHotKey = .bubbleDefault
+        customShortcuts = [:]
+    }
+
+    /// 이 키 조합으로 바꿔 둔 메뉴 명령 (기본 단축키는 메뉴가 직접 처리하므로 제외)
+    func customizedCommand(for hotKey: HotKey) -> MenuCommand? {
+        customShortcuts.first { $0.value.matches(hotKey) }.flatMap { MenuCommand(rawValue: $0.key) }
+    }
+
+    /// 이 키 조합을 이미 쓰고 있는 다른 단축키의 이름
+    private func shortcutTitle(using newValue: HotKey, except id: ShortcutID) -> String? {
+        if let fixed = FixedShortcut.title(for: newValue) { return fixed }
+        return ShortcutID.allCases.first { other in
+            guard other != id else { return false }
+            var keys = [hotKey(for: other)]
+            if case .command(let command) = other, isDefaultHotKey(other) { keys += command.defaultAliases }
+            return keys.contains { $0.matches(newValue) }
+        }?.title
     }
 
     // MARK: - Helpers

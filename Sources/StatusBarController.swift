@@ -5,7 +5,7 @@ import Cocoa
 ///   AllDict 열기 / AllDict 닫기   ← 창 토글
 ///   AllDict 1.7.0 (13)            ← 버전 (선택 불가)
 ///   ─────────
-///   설정…                ⌘,
+///   설정…                ⌘,       ← 설정에서 바꾼 단축키로 표시
 ///   ─────────
 ///   AllDict 종료
 final class StatusBarController: NSObject, NSMenuDelegate {
@@ -18,6 +18,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private let menu = NSMenu()
     private let toggleItem = NSMenuItem(title: "", action: #selector(toggleWindow), keyEquivalent: "")
+    private let settingsItem = NSMenuItem(title: "설정…", action: #selector(openSettings), keyEquivalent: "")
     private let versionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
 
     var button: NSStatusBarButton? { statusItem?.button }
@@ -36,10 +37,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(versionItem)
         menu.addItem(.separator())
 
-        let settings = NSMenuItem(title: "설정…", action: #selector(openSettings), keyEquivalent: ",")
-        settings.target = self
-        settings.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
-        menu.addItem(settings)
+        settingsItem.target = self
+        settingsItem.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+        menu.addItem(settingsItem)
         menu.addItem(.separator())
 
         // 진짜 종료 (⌘Q 는 창 닫기로 바뀌었으므로 단축키 없음)
@@ -76,6 +76,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private func refreshItems() {
         let name = AppInfo.displayName
         toggleItem.title = (isWindowInFront?() ?? false) ? "\(name) 닫기" : "\(name) 열기"
+        settingsItem.setShortcut(AppSettings.shared.hotKey(for: .command(.openSettings)))
         versionItem.title = "\(name) \(AppInfo.version ?? "?") (\(AppInfo.build ?? "?"))"
     }
 

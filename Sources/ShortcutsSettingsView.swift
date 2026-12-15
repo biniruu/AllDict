@@ -1,16 +1,30 @@
 import SwiftUI
 
-// MARK: - 단축키 안내
+// MARK: - 단축키
 
-/// 설정창 '단축키' 탭: 앱에서 쓸 수 있는 키보드 단축키와 설명
+/// 설정창 '단축키' 탭: 앱에서 쓸 수 있는 키보드 단축키를 보고, 바꾸고, 기본값으로 되돌린다
 struct ShortcutsSettingsView: View {
     @ObservedObject private var settings = AppSettings.shared
+    @ObservedObject private var hotKeys = HotKeyManager.shared
+    @State private var confirmResetAll = false
+
+    private var allDefault: Bool { ShortcutID.allCases.allSatisfy(settings.isDefaultHotKey) }
 
     var body: some View {
         Form {
             Section {
-                globalShortcutRow("AllDict 창 열기/숨기기",
-                                  hotKey: settings.hotKey, enabled: settings.hotKeyEnabled)
+                LabeledContent {
+                    Button("모두 초기화…") { confirmResetAll = true }
+                        .disabled(allDefault)
+                } label: {
+                    Text("단축키 변경")
+                    Text("버튼을 클릭한 뒤 원하는 키 조합을 누르세요. ⌘, ⌃, ⌥ 중 하나 이상이나 F1~F20 키가 필요합니다. esc 를 누르면 취소합니다. 바꾼 단축키 옆의 ↺ 를 누르면 그 단축키만 기본값으로 되돌립니다.")
+                        .settingsNote()
+                }
+            }
+
+            Section {
+                globalShortcutRow("AllDict 창 열기/숨기기", slot: .window, enabled: settings.hotKeyEnabled)
             } header: {
                 Text("어디서나 (전역 단축키)")
             } footer: {
@@ -19,8 +33,7 @@ struct ShortcutsSettingsView: View {
             }
 
             Section {
-                globalShortcutRow("빠른 검색창 열기/닫기 (어디서나)",
-                                  hotKey: settings.bubbleHotKey, enabled: settings.bubbleHotKeyEnabled)
+                globalShortcutRow("빠른 검색창 열기/닫기 (어디서나)", slot: .bubble, enabled: settings.bubbleHotKeyEnabled)
                 ShortcutRow("검색할 탭 바꾸기", keys: ["⌘", "1~9"], note: "앱 창은 그대로")
                 ShortcutRow("검색", keys: ["↩"], note: "또는 돋보기 버튼")
                 ShortcutRow("빠른 검색창 닫기", keys: ["esc"], note: "또는 바깥 클릭")
@@ -32,7 +45,7 @@ struct ShortcutsSettingsView: View {
             }
 
             Section("검색") {
-                ShortcutRow("검색창으로 이동", keys: ["⌘", "L"])
+                commandRow(.focusSearch)
                 ShortcutRow("검색 실행", keys: ["↩"], note: "검색창에서")
                 ShortcutRow("검색어 지우기", keys: ["esc"], note: "검색창에서")
             }
@@ -41,9 +54,9 @@ struct ShortcutsSettingsView: View {
                 ForEach(Array(settings.sites.prefix(9).enumerated()), id: \.element.id) { index, site in
                     ShortcutRow("\(site.name) 탭으로 이동", keys: ["⌘", "\(index + 1)"])
                 }
-                ShortcutRow("다음 탭", keys: ["⌃", "⇥"])
-                ShortcutRow("이전 탭", keys: ["⌃", "⇧", "⇥"])
-                ShortcutRow("사이드바 보기/가리기", keys: ["⌃", "⌘", "S"])
+                commandRow(.nextTab)
+                commandRow(.previousTab)
+                commandRow(.toggleSidebar)
             } header: {
                 Text("탭")
             } footer: {
@@ -54,13 +67,13 @@ struct ShortcutsSettingsView: View {
             }
 
             Section {
-                ShortcutRow("뒤로", keys: ["⌘", "["])
-                ShortcutRow("앞으로", keys: ["⌘", "]"])
-                ShortcutRow("새로 고침", keys: ["⌘", "R"])
-                ShortcutRow("처음 페이지로", keys: ["⇧", "⌘", "H"])
-                ShortcutRow("확대", keys: ["⌘", "+"])
-                ShortcutRow("축소", keys: ["⌘", "-"])
-                ShortcutRow("실제 크기", keys: ["⌘", "0"])
+                commandRow(.back)
+                commandRow(.forward)
+                commandRow(.reload)
+                commandRow(.home)
+                commandRow(.zoomIn)
+                commandRow(.zoomOut)
+                commandRow(.actualSize)
                 ShortcutRow("링크를 기본 브라우저에서 열기", keys: ["⌘", "클릭"])
             } header: {
                 Text("페이지")
@@ -70,34 +83,81 @@ struct ShortcutsSettingsView: View {
             }
 
             Section("창") {
-                ShortcutRow("AllDict 창 보기", keys: ["⌥", "⌘", "0"])
-                ShortcutRow("AllDict 창 끄기", keys: ["⌘", "Q"], note: "앱은 메뉴바에서 계속 실행")
+                commandRow(.showWindow)
+                commandRow(.hideWindow, note: "앱은 메뉴바에서 계속 실행")
                 ShortcutRow("AllDict 창 열기/닫기", note: "메뉴바 아이콘 클릭 › 열기/닫기")
-                ShortcutRow("최소화", keys: ["⌘", "M"])
-                ShortcutRow("전체 화면", keys: ["⌃", "⌘", "F"])
-                ShortcutRow("AllDict 가리기", keys: ["⌘", "H"])
-                ShortcutRow("기타 앱 가리기", keys: ["⌥", "⌘", "H"])
-                ShortcutRow("설정 열기", keys: ["⌘", ","])
+                commandRow(.minimize)
+                commandRow(.fullScreen)
+                commandRow(.hideApp)
+                commandRow(.hideOthers)
+                commandRow(.openSettings)
                 ShortcutRow("AllDict 종료", note: "메뉴바 아이콘 클릭 › 종료")
             }
 
-            Section("편집") {
+            Section {
                 ShortcutRow("실행 취소", keys: ["⌘", "Z"])
                 ShortcutRow("실행 복귀", keys: ["⇧", "⌘", "Z"])
                 ShortcutRow("오려두기", keys: ["⌘", "X"])
                 ShortcutRow("복사하기", keys: ["⌘", "C"])
                 ShortcutRow("붙여넣기", keys: ["⌘", "V"])
                 ShortcutRow("모두 선택", keys: ["⌘", "A"])
+            } header: {
+                Text("편집")
+            } footer: {
+                Text("편집 단축키와 탭 번호(⌘1~⌘9)는 바꿀 수 없습니다.")
+                    .sectionFooterNote()
             }
         }
         .formStyle(.grouped)
+        .alert("모든 단축키를 초기화할까요?", isPresented: $confirmResetAll) {
+            Button("초기화", role: .destructive) { settings.resetAllHotKeys() }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("바꾼 단축키가 모두 기본값으로 돌아갑니다. 전역 단축키도 포함됩니다.")
+        }
     }
 
-    /// 전역 단축키 한 줄: 켜져 있으면 키를 키 단위로 나눠 보이고 (예: ⌃⌥D → [⌃] [⌥] [D]), 꺼져 있으면 안내
-    private func globalShortcutRow(_ title: String, hotKey: HotKey, enabled: Bool) -> ShortcutRow {
-        enabled
-            ? ShortcutRow(title, keys: hotKey.modifierSymbols + [hotKey.keyLabel])
-            : ShortcutRow(title, note: "꺼짐 — 일반 탭에서 켜고 키를 바꿀 수 있습니다")
+    private func commandRow(_ command: MenuCommand, note: String? = nil) -> some View {
+        EditableShortcutRow(title: command.title, note: note, id: .command(command))
+    }
+
+    /// 전역 단축키 한 줄: 켜져 있으면 바꿀 수 있고, 꺼져 있으면 안내
+    @ViewBuilder
+    private func globalShortcutRow(_ title: String, slot: HotKeyManager.Slot, enabled: Bool) -> some View {
+        if enabled {
+            EditableShortcutRow(title: title, note: nil, id: .global(slot))
+            if let error = hotKeys.errors[slot] { SettingsWarning(error) }
+        } else {
+            ShortcutRow(title, note: "꺼짐 — 일반 탭에서 켜면 키를 바꿀 수 있습니다")
+        }
+    }
+}
+
+/// 바꿀 수 있는 단축키 한 줄: 설명 ……… [↺] [⌘L]
+private struct EditableShortcutRow: View {
+    let title: String
+    let note: String?
+    let id: ShortcutID
+    @ObservedObject private var settings = AppSettings.shared
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+            Spacer(minLength: 12)
+            if let note {
+                Text(note).font(.caption).foregroundStyle(.secondary)
+            }
+            if !settings.isDefaultHotKey(id) {
+                Button { ShortcutAlert.reset(id) } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                }
+                .buttonStyle(.borderless)
+                .help("기본 단축키(\(id.defaultHotKey.displayString))로 되돌리기")
+                .accessibilityLabel("\(title) 단축키 초기화")
+            }
+            HotKeyRecorderView(id: id, hotKey: settings.hotKey(for: id))
+                .frame(width: 150)
+        }
     }
 }
 

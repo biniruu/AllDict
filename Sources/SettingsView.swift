@@ -63,8 +63,8 @@ struct GeneralSettingsView: View {
                     }
                 }
                 Toggle("앱을 실행할 때 창 열기", isOn: $settings.showWindowOnLaunch)
-                Text("끄면 로그인 시 창 없이 메뉴바(또는 Dock)에서만 대기합니다.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("직접 실행할 때만 적용됩니다. 로그인 시 자동 실행되면 이 설정과 관계없이 창을 열지 않고 메뉴바 아이콘만 표시합니다.")
+                    .settingsNote()
             }
 
             Section("표시") {
@@ -72,29 +72,29 @@ struct GeneralSettingsView: View {
                     .disabled(settings.showMenuBarIcon && !settings.showDockIcon)
                 Toggle("Dock에 아이콘 표시", isOn: $settings.showDockIcon)
                     .disabled(settings.showDockIcon && !settings.showMenuBarIcon)
-                Text("창을 닫아도 앱은 종료되지 않고 메뉴바에서 계속 실행됩니다. 메뉴바 아이콘을 클릭하면 창 열기/닫기·설정·종료 메뉴가 나타납니다. ⌘Q 는 앱을 종료하지 않고 창만 끕니다(Dock·⌘Tab 에서도 사라지고 메뉴바 아이콘만 남음). 두 아이콘을 모두 끌 수는 없습니다.")
+                Text("창을 닫아도 앱은 종료되지 않고 메뉴바에서 계속 실행됩니다. 메뉴바 아이콘을 클릭하면 창 열기/닫기·설정·종료 메뉴가 나타납니다. \(settings.hotKey(for: .command(.hideWindow)).displayString) 는 앱을 종료하지 않고 창만 끕니다(Dock·⌘Tab 에서도 사라지고 메뉴바 아이콘만 남음). 두 아이콘을 모두 끌 수는 없습니다.")
                     .settingsNote()
             }
 
             Section("단축키") {
                 Toggle("단축키로 빠른 검색창 열기", isOn: $settings.bubbleHotKeyEnabled)
-                hotKeyRow(hotKey: $settings.bubbleHotKey, defaultKey: .bubbleDefault)
+                hotKeyRow(.global(.bubble))
                     .disabled(!settings.bubbleHotKeyEnabled)
                 if let error = hotKeys.errors[.bubble], settings.bubbleHotKeyEnabled {
-                    errorLabel(error)
+                    SettingsWarning(error)
                 } else {
                     Text("어느 앱을 쓰고 있든 스팟라이트처럼 화면 위쪽 가운데에 검색창이 뜹니다. 검색하면 AllDict 창이 맨 앞에 나타나고, esc 를 누르면 닫힙니다.")
                         .settingsNote()
                 }
 
                 Toggle("단축키로 앱 열기/숨기기", isOn: $settings.hotKeyEnabled)
-                hotKeyRow(hotKey: $settings.hotKey, defaultKey: .default)
+                hotKeyRow(.global(.window))
                     .disabled(!settings.hotKeyEnabled)
                 if let error = hotKeys.errors[.window], settings.hotKeyEnabled {
-                    errorLabel(error)
+                    SettingsWarning(error)
                 }
 
-                Text("단축키 버튼을 클릭한 뒤 원하는 키 조합을 누르세요. ⌘, ⌃, ⌥ 중 하나 이상을 포함해야 합니다(⇧Space 는 예외). Esc: 취소, 초기화: 기본 단축키로 되돌리기")
+                Text("단축키 버튼을 클릭한 뒤 원하는 키 조합을 누르세요. ⌘, ⌃, ⌥ 중 하나 이상을 포함해야 합니다(⇧Space 는 예외). Esc: 취소, 초기화: 기본 단축키로 되돌리기. 다른 단축키는 ‘단축키’ 탭에서 바꿀 수 있습니다.")
                     .settingsNote()
             }
 
@@ -159,22 +159,16 @@ struct GeneralSettingsView: View {
     }
 
     /// [단축키 버튼] [초기화]
-    private func hotKeyRow(hotKey: Binding<HotKey>, defaultKey: HotKey) -> some View {
+    private func hotKeyRow(_ id: ShortcutID) -> some View {
         LabeledContent("단축키") {
             HStack(spacing: 8) {
-                HotKeyRecorderView(hotKey: hotKey)
+                HotKeyRecorderView(id: id, hotKey: settings.hotKey(for: id))
                     .frame(width: 170)
-                Button("초기화") { hotKey.wrappedValue = defaultKey }
-                    .disabled(hotKey.wrappedValue == defaultKey)
-                    .help("기본 단축키(\(defaultKey.displayString))로 되돌리기")
+                Button("초기화") { ShortcutAlert.reset(id) }
+                    .disabled(settings.isDefaultHotKey(id))
+                    .help("기본 단축키(\(id.defaultHotKey.displayString))로 되돌리기")
             }
         }
-    }
-
-    private func errorLabel(_ message: String) -> some View {
-        Label(message, systemImage: "exclamationmark.triangle")
-            .font(.caption).foregroundStyle(.orange)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {
@@ -405,6 +399,18 @@ struct SiteEditorView: View {
         }
         .padding(20)
         .frame(width: 480)
+    }
+}
+
+/// 설정 항목 아래의 주황색 경고 글
+struct SettingsWarning: View {
+    let message: String
+    init(_ message: String) { self.message = message }
+
+    var body: some View {
+        Label(message, systemImage: "exclamationmark.triangle")
+            .font(.caption).foregroundStyle(.orange)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -159,10 +159,12 @@ final class SearchBubbleController: NSObject {
     static func commandDigit(_ event: NSEvent) -> Int? {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         guard flags == .command else { return nil }
-        let digitKeys: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9,     // 숫자 줄
-                                        83: 1, 84: 2, 85: 3, 86: 4, 87: 5, 88: 6, 89: 7, 91: 8, 92: 9]     // 숫자 키패드
         return digitKeys[event.keyCode]
     }
+
+    /// 숫자 1~9 키의 키 코드
+    static let digitKeys: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9,     // 숫자 줄
+                                           83: 1, 84: 2, 85: 3, 86: 4, 87: 5, 88: 6, 89: 7, 91: 8, 92: 9]     // 숫자 키패드
 
     private func removeMonitors() {
         monitors.forEach(NSEvent.removeMonitor)

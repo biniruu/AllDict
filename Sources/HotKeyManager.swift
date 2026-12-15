@@ -36,7 +36,8 @@ final class HotKeyManager: ObservableObject {
     private var refs: [Slot: EventHotKeyRef] = [:]
     private var desired: [Slot: HotKey] = [:]
     private var handlerRef: EventHandlerRef?
-    private var paused = false
+    /// 단축키를 새로 입력받는 중
+    private(set) var isPaused = false
 
     private init() {}
 
@@ -52,12 +53,12 @@ final class HotKeyManager: ObservableObject {
 
     /// 단축키를 새로 입력받는 동안 기존 단축키를 잠시 해제한다.
     func pause() {
-        paused = true
+        isPaused = true
         apply()
     }
 
     func resume() {
-        paused = false
+        isPaused = false
         apply()
     }
 
@@ -66,7 +67,7 @@ final class HotKeyManager: ObservableObject {
         refs.removeAll()
         var newErrors: [Slot: String] = [:]
         defer { errors = newErrors }
-        guard !paused else { return }
+        guard !isPaused else { return }
         installHandlerIfNeeded()
 
         for slot in Slot.allCases {

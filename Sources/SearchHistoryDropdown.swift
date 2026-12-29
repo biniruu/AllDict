@@ -149,6 +149,8 @@ final class SearchHistoryDropdown: NSObject, NSTableViewDataSource, NSTableViewD
         let all = SearchHistory.shared.queries(retention: AppSettings.shared.historyRetention)
         let filter = typedText == field.stringValue ? field.stringValue : ""
         items = all.filter { SearchHistory.matches($0, filter: filter) }
+        // 닫을 때도 표에 바로 알린다. 표가 이전 줄 수를 기억한 채 배치되면 없는 줄을 요청해 앱이 죽는다
+        tableView.reloadData()
         guard !items.isEmpty else { hide(); return }
 
         let anchorFrame = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
@@ -160,7 +162,6 @@ final class SearchHistoryDropdown: NSObject, NSTableViewDataSource, NSTableViewD
         let width = max(anchorFrame.width, 240)
         panel.setFrame(NSRect(x: anchorFrame.minX, y: top - height, width: width, height: height), display: false)
 
-        tableView.reloadData()
         tableView.deselectAll(nil)
         tableView.scrollRowToVisible(0)
 

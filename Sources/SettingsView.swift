@@ -1,9 +1,20 @@
 import SwiftUI
 import Cocoa
 
+enum SettingsTab {
+    case general, sites, shortcuts, about
+}
+
+/// 설정창에서 보고 있는 탭 (창 밖에서 바꿀 수 있게 따로 둔다)
+final class SettingsSelection: ObservableObject {
+    @Published var tab: SettingsTab = .general
+}
+
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
+    private let selection = SettingsSelection()
+
     init() {
-        let hosting = NSHostingController(rootView: SettingsView())
+        let hosting = NSHostingController(rootView: SettingsView(selection: selection))
         let window = NSWindow(contentViewController: hosting)
         window.title = "설정"
         window.styleMask = [.titled, .closable]
@@ -17,6 +28,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    func select(_ tab: SettingsTab) {
+        selection.tab = tab
+    }
+
     func windowWillClose(_ notification: Notification) {
         // 편집 중인 필드 내용 확정
         window?.makeFirstResponder(nil)
@@ -24,16 +39,25 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 }
 
 struct SettingsView: View {
+    @ObservedObject var selection: SettingsSelection
+
     var body: some View {
-        TabView {
+        TabView(selection: $selection.tab) {
             GeneralSettingsView()
                 .tabItem { Label("일반", systemImage: "gearshape") }
+                .tag(SettingsTab.general)
             SitesSettingsView()
                 .tabItem { Label("웹사이트", systemImage: "globe") }
+                .tag(SettingsTab.sites)
             ShortcutsSettingsView()
                 .tabItem { Label("단축키", systemImage: "keyboard") }
+                .tag(SettingsTab.shortcuts)
+            AboutSettingsView()
+                .tabItem { Label("정보", systemImage: "info.circle") }
+                .tag(SettingsTab.about)
         }
-        .frame(width: 560, height: 500)
+        // '정보' 탭은 내용이 적어 창을 낮춘다
+        .frame(width: 560, height: selection.tab == .about ? 360 : 500)
     }
 }
 

@@ -4,6 +4,7 @@ import Cocoa
 ///
 ///   AllDict 열기 / AllDict 닫기   ← 창 토글
 ///   AllDict 1.7.0 (13)            ← 버전 (선택 불가)
+///   새 버전 받기 (1.8.0)…          ← 새 버전이 있을 때만
 ///   ─────────
 ///   설정…                ⌘,       ← 설정에서 바꾼 단축키로 표시
 ///   ─────────
@@ -20,6 +21,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let toggleItem = NSMenuItem(title: "", action: #selector(toggleWindow), keyEquivalent: "")
     private let settingsItem = NSMenuItem(title: "설정…", action: #selector(openSettings), keyEquivalent: "")
     private let versionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let updateItem = NSMenuItem(title: "", action: #selector(openDownloadPage), keyEquivalent: "")
 
     var button: NSStatusBarButton? { statusItem?.button }
     static var iconPointSize: CGFloat = 16
@@ -35,6 +37,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(toggleItem)
         versionItem.isEnabled = false
         menu.addItem(versionItem)
+        updateItem.target = self
+        updateItem.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: nil)
+        menu.addItem(updateItem)
         menu.addItem(.separator())
 
         settingsItem.target = self
@@ -78,8 +83,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         toggleItem.title = (isWindowInFront?() ?? false) ? "\(name) 닫기" : "\(name) 열기"
         settingsItem.setShortcut(AppSettings.shared.hotKey(for: .command(.openSettings)))
         versionItem.title = "\(name) \(AppInfo.version ?? "?") (\(AppInfo.build ?? "?"))"
+        let newVersion = UpdateChecker.shared.availableVersion
+        updateItem.title = "새 버전 받기 (\(newVersion ?? ""))…"
+        updateItem.isHidden = newVersion == nil
     }
 
     @objc private func toggleWindow() { onToggleWindow?() }
     @objc private func openSettings() { onOpenSettings?() }
+    @objc private func openDownloadPage() { UpdateChecker.shared.openDownloadPage() }
 }

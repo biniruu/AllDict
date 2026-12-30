@@ -26,6 +26,7 @@ final class AppSettings: ObservableObject {
         static let preferKoreanContent = "preferKoreanContent"
         static let keepLoginAcrossLaunches = "keepLoginAcrossLaunches"
         static let historyRetention = "historyRetention"
+        static let updateInterval = "updateInterval"
     }
 
     private let defaults = UserDefaults.standard
@@ -81,6 +82,11 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 자동으로 업데이트를 확인하는 주기
+    @Published var updateInterval: UpdateInterval {
+        didSet { defaults.set(updateInterval.rawValue, forKey: Key.updateInterval) }
+    }
+
     var lastSelectedSiteID: UUID? {
         get { defaults.string(forKey: Key.lastSelectedSiteID).flatMap(UUID.init(uuidString:)) }
         set { defaults.set(newValue?.uuidString, forKey: Key.lastSelectedSiteID) }
@@ -120,6 +126,8 @@ final class AppSettings: ObservableObject {
         keepLoginAcrossLaunches = defaults.bool(forKey: Key.keepLoginAcrossLaunches)
         historyRetention = defaults.string(forKey: Key.historyRetention)
             .flatMap(HistoryRetention.init(rawValue:)) ?? .forever
+        updateInterval = defaults.string(forKey: Key.updateInterval)
+            .flatMap(UpdateInterval.init(rawValue:)) ?? .never
         SearchHistory.shared.prune(retention: historyRetention)
 
         // 첫 실행: 기본 사이트 목록을 저장해 ID 가 실행마다 바뀌지 않게 한다

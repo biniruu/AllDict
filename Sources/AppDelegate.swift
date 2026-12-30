@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         HotKeyManager.shared.update(.bubble, enabled: settings.bubbleHotKeyEnabled, hotKey: settings.bubbleHotKey)
 
         bindSettings()
+        UpdateChecker.shared.start()
         menuShortcuts.apply()   // 실행을 마치면서 macOS 가 메뉴에 자동으로 넣은 항목까지 반영
 
         if opensWindowOnLaunch {
@@ -98,6 +99,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         settings.$sites
             .sinkChanges { [weak self] _ in self?.rebuildSitesMenu() }
+            .store(in: &cancellables)
+
+        settings.$updateInterval
+            .sinkChanges { _ in UpdateChecker.shared.checkIfDue() }
             .store(in: &cancellables)
 
         settings.$customShortcuts
@@ -220,6 +225,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsWindowController?.window?.makeKeyAndOrderFront(nil)
     }
 
+    /// 'AllDict에 관하여': 설정창의 '정보' 탭을 연다
+    @objc func showAbout(_ sender: Any?) {
+        openSettings(sender)
+        settingsWindowController?.select(.about)
+    }
+
     @objc func showMainWindowAction(_ sender: Any?) { showMainWindow() }
 
     @objc func selectSiteFromMenu(_ sender: NSMenuItem) {
@@ -247,7 +258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // 앱 메뉴
         let appMenu = NSMenu(title: appName)
         appMenu.addItem(withTitle: "\(appName)에 관하여",
-                        action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+                        action: #selector(showAbout(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         addItem(.openSettings, title: "설정…", action: #selector(openSettings(_:)), to: appMenu)
         appMenu.addItem(.separator())

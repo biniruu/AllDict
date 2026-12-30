@@ -7,6 +7,8 @@ struct AboutSettingsView: View {
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var updates = UpdateChecker.shared
     @State private var showsUpdateSheet = false
+    /// 업데이트 버튼과 선택 메뉴를 같은 너비로 오른쪽에 맞춘다
+    private let controlWidth: CGFloat = 90
 
     var body: some View {
         HStack(alignment: .top, spacing: 28) {
@@ -20,25 +22,41 @@ struct AboutSettingsView: View {
                 Divider()
 
                 HStack {
-                    Text("버전 \(AppInfo.version ?? "?") (빌드 \(AppInfo.build ?? "?"))")
+                    Text("v\(AppInfo.version ?? "?") (\(AppInfo.build ?? "?"))")
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                     Spacer()
-                    Button("업데이트 확인") {
+                    Button {
                         updates.check()
                         showsUpdateSheet = true
+                    } label: {
+                        Text("업데이트 확인").frame(maxWidth: .infinity)
                     }
+                    .frame(width: controlWidth)
                 }
-                Picker("자동 업데이트 확인", selection: $settings.updateInterval) {
-                    ForEach(UpdateInterval.allCases) { interval in
-                        Text(interval.title).tag(interval)
+                HStack {
+                    Text("자동 업데이트 확인")
+                    Spacer()
+                    Picker("자동 업데이트 확인", selection: $settings.updateInterval) {
+                        ForEach(UpdateInterval.allCases) { interval in
+                            Text(interval.title).tag(interval)
+                        }
                     }
+                    .labelsHidden()
+                    .frame(width: controlWidth)
                 }
-                .fixedSize()
 
                 VStack(alignment: .leading, spacing: 6) {
-                    linkRow("제작자", AppInfo.author, AppInfo.authorURL)
-                    linkRow("GitHub", "github.com\(AppInfo.repositoryURL.path)", AppInfo.repositoryURL)
+                    infoRow("제작자") { Text(AppInfo.author) }
+                    infoRow("GitHub") {
+                        Link(destination: AppInfo.repositoryURL) {
+                            HStack(spacing: 4) {
+                                Text("github.com\(AppInfo.repositoryURL.path)")
+                                Image(systemName: "arrow.up.right.square")
+                            }
+                        }
+                        .help(AppInfo.repositoryURL.absoluteString)
+                    }
                 }
                 .padding(.top, 10)
 
@@ -54,18 +72,13 @@ struct AboutSettingsView: View {
         .sheet(isPresented: $showsUpdateSheet) { UpdateSheet() }
     }
 
-    private func linkRow(_ label: String, _ title: String, _ url: URL) -> some View {
+    /// [이름] 값
+    private func infoRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
         HStack(spacing: 8) {
             Text(label)
                 .foregroundStyle(.secondary)
                 .frame(width: 52, alignment: .leading)
-            Link(destination: url) {
-                HStack(spacing: 4) {
-                    Text(title)
-                    Image(systemName: "arrow.up.right.square")
-                }
-            }
-            .help(url.absoluteString)
+            value()
         }
     }
 }
@@ -83,8 +96,6 @@ struct UpdateSheet: View {
 
             HStack {
                 Spacer()
-                Button("닫기", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
                 if !updates.isChecking {
                     if updates.didFail {
                         Button("다시 시도") { updates.check() }
@@ -97,6 +108,9 @@ struct UpdateSheet: View {
                         .keyboardShortcut(.defaultAction)
                     }
                 }
+                // 닫기는 어느 상태에서든 맨 오른쪽
+                Button("닫기", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
             }
         }
         .padding(20)

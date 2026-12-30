@@ -19,7 +19,6 @@ enum AppInfo {
     }
 
     static let author = "biniruu"
-    static let authorURL = URL(string: "https://github.com/biniruu")!
     static let repositoryURL = URL(string: "https://github.com/biniruu/AllDict")!
     static let copyright = "Copyright © 2026 biniruu"
     /// 새 버전을 내려받는 곳

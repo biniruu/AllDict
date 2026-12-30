@@ -26,6 +26,8 @@
 	<string>public.app-category.reference</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>새 버전의 설치 파일을 다운로드 폴더에 저장합니다.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>

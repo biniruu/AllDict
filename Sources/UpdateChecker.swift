@@ -49,12 +49,21 @@ final class UpdateChecker: ObservableObject {
     @Published private(set) var lastChecked: Date?
     /// 마지막으로 확인한 최신 릴리스 버전
     @Published private var latestVersion: String?
+    /// 알림 막대를 닫은 버전 (앱을 다시 실행하면 다시 보인다)
+    @Published private var dismissedVersion: String?
 
     /// 지금보다 새 버전이 있으면 그 버전
     var availableVersion: String? {
         guard let latestVersion, let current = AppInfo.version,
               Self.isVersion(latestVersion, newerThan: current) else { return nil }
         return latestVersion
+    }
+
+    /// 사전 화면 위에 알림 막대를 보일지
+    var showsBar: Bool { availableVersion != nil && availableVersion != dismissedVersion }
+
+    func dismissBar() {
+        dismissedVersion = availableVersion
     }
 
     private init() {

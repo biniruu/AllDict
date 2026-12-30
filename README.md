@@ -25,7 +25,7 @@
 
 ## 빌드
 
-macOS에 기본으로 있는 Command Line Tools(`swiftc`, `iconutil`, `codesign`)와 시스템 프레임워크(AppKit, SwiftUI, WebKit, ServiceManagement, Carbon)만 사용합니다. **외부 패키지를 내려받거나 설치하지 않습니다.**
+macOS에 기본으로 있는 Command Line Tools(`swiftc`, `iconutil`, `codesign`)와 시스템 프레임워크(AppKit, SwiftUI, WebKit, ServiceManagement, Carbon, CryptoKit)만 사용합니다. **외부 패키지를 내려받거나 설치하지 않습니다.**
 
 ```bash
 ./build.sh             # build/AllDict.app 생성 (Apple 실리콘 + Intel 유니버설)
@@ -67,12 +67,13 @@ macOS에 기본으로 있는 Command Line Tools(`swiftc`, `iconutil`, `codesign`
   - 검색(엔터 또는 돋보기 버튼)하면 AllDict 창이 맨 앞에 나타나 결과를 보여줍니다. (모든 탭이 함께 검색되는 것은 툴바 검색창과 같음)
   - `esc`, 바깥 클릭, 단축키를 다시 누르면 닫힙니다.
 - **로그인 유지**: 한 번 로그인하면 앱을 종료했다 다시 실행해도 로그인이 유지됩니다. 사이트의 ‘로그인 상태 유지’를 선택하지 않아도 됩니다. (설정에서 끌 수 있음)
+- **새 버전 알림**: 새 버전을 확인하면 사전 화면 위에 알림 막대가 나타납니다. **내려받기**를 누르면 설치 파일을 다운로드 폴더에 받아 엽니다. `✕` 로 닫으면 앱을 다시 실행할 때까지 숨깁니다. 메뉴바 아이콘 메뉴에도 **새 버전 받기**가 표시됩니다.
 - **외부 링크**: 다른 도메인으로 가는 링크는 기본 브라우저에서 열립니다. `⌘+클릭`은 항상 기본 브라우저로 엽니다.
 
 ## 개인정보
 
 - 앱은 사용자의 아이디·비밀번호나 방문 기록을 수집하거나 외부로 보내지 않습니다. 개발자 서버도 없습니다.
-- 업데이트 확인은 GitHub(`api.github.com`)에서 최신 릴리스 버전을 읽어 옵니다. **업데이트 확인** 버튼을 누를 때만 접속하며, 설정 › 정보에서 자동 확인 주기를 정하면 그 주기로도 확인합니다. 내려받기와 설치는 직접 합니다.
+- 업데이트 확인은 GitHub(`api.github.com`)에서 최신 릴리스 버전을 읽어 옵니다. **업데이트 확인** 버튼을 누를 때만 접속하며, 설정 › 정보에서 자동 확인 주기를 정하면 그 주기로도 확인합니다. 알림 막대의 **내려받기**를 누르면 GitHub 릴리스의 DMG 를 다운로드 폴더에 저장하고, 릴리스의 SHA-256 값과 같은지 확인한 뒤 엽니다. 설치는 직접 합니다.
 - 검색창에서 검색한 검색어는 드롭다운에 보여주기 위해 이 Mac 의 앱 설정(`local.alldict.app`)에만 저장합니다. 보관 기간은 설정에서 고를 수 있습니다.
 - 사이트 로그인은 각 사이트와 직접 이루어지며, 쿠키는 macOS WebKit 의 기본 저장소에 이 Mac 에만 저장됩니다.
 - 로그인 유지를 위해 등록된 사이트 도메인의 세션 쿠키만 `~/Library/Application Support/local.alldict.app/session-cookies.plist` 에 본인만 읽을 수 있는 권한(600)으로 저장합니다. 로그아웃하거나 설정에서 로그인 유지를 끄면 지워집니다.
@@ -123,6 +124,8 @@ Sources/
   ShortcutsSettingsView.swift 설정창 '단축키' 탭
   AboutSettingsView.swift    설정창 '정보' 탭
   UpdateChecker.swift        업데이트 확인 (GitHub 릴리스)
+  UpdateDownloader.swift     설치 파일 내려받기·검증
+  UpdateBar.swift            사전 화면의 새 버전 알림 막대
   FaviconStore.swift         탭 파비콘 받기·저장
   SessionCookieKeeper.swift  로그인 유지 (세션 쿠키 저장·복원)
   StatusBarController.swift  메뉴바 아이콘과 메뉴 (열기/닫기·설정·종료)

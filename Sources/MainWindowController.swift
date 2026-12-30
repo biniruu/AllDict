@@ -52,6 +52,8 @@ final class MainWindowController: NSWindowController {
     private let sidebar = SidebarViewController()
     private let container = NSView()
     private let progressBar = ProgressLine()
+    private let updateBar = NSHostingView(rootView: UpdateBar())
+    private var updateBarHeight: NSLayoutConstraint?
     let searchBar = SearchBarView()
 
     /// 한 번이라도 검색했으면 true → 이후 탭을 바꾸면 검색창의 검색어로 그 탭에서도 검색
@@ -85,6 +87,7 @@ final class MainWindowController: NSWindowController {
         window.setFrameAutosaveName("MainWindow")
 
         bindSidebar()
+        bindUpdateBar()
         let initial = settings.lastSelectedSiteID.flatMap(settings.site(withID:)) ?? settings.sites.first
         sidebar.reload(sites: settings.sites, selectedID: initial?.id)
         if let initial { select(siteID: initial.id) }
@@ -113,15 +116,24 @@ final class MainWindowController: NSWindowController {
         let content = NSView()
         container.translatesAutoresizingMaskIntoConstraints = false
         progressBar.translatesAutoresizingMaskIntoConstraints = false
+        updateBar.translatesAutoresizingMaskIntoConstraints = false
+        updateBar.sizingOptions = []   // 막대 내용이 창 최소 크기에 영향을 주지 않게
         content.addSubview(container)
         content.addSubview(progressBar)
+        content.addSubview(updateBar)
         let guide = content.safeAreaLayoutGuide   // 툴바 아래부터
+        let barHeight = updateBar.heightAnchor.constraint(equalToConstant: 0)
+        updateBarHeight = barHeight
         NSLayoutConstraint.activate([
-            container.topAnchor.constraint(equalTo: guide.topAnchor),
+            updateBar.topAnchor.constraint(equalTo: guide.topAnchor),
+            updateBar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            updateBar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            barHeight,
+            container.topAnchor.constraint(equalTo: updateBar.bottomAnchor),
             container.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             container.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             container.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            progressBar.topAnchor.constraint(equalTo: guide.topAnchor),
+            progressBar.topAnchor.constraint(equalTo: container.topAnchor),
             progressBar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             progressBar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             progressBar.heightAnchor.constraint(equalToConstant: 2),
@@ -153,6 +165,23 @@ final class MainWindowController: NSWindowController {
         toolbar.allowsUserCustomization = false
         window.toolbar = toolbar
         window.toolbarStyle = .unified
+    }
+
+    // MARK: - Update bar
+
+    private func bindUpdateBar() {
+        // objectWillChange 는 바뀌기 직전에 오므로 다음 런루프에서 읽는다
+        UpdateChecker.shared.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.refreshUpdateBar() }
+            .store(in: &cancellables)
+        refreshUpdateBar()
+    }
+
+    private func refreshUpdateBar() {
+        let shows = UpdateChecker.shared.showsBar
+        updateBar.isHidden = !shows
+        updateBarHeight?.constant = shows ? UpdateBar.height : 0
     }
 
     @objc func toggleTabSidebar(_ sender: Any?) {

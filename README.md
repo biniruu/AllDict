@@ -146,6 +146,8 @@ Resources/Info.plist
 Scripts/make_icon.swift      앱 아이콘을 코드로 생성
 Scripts/sign_update.swift    배포용 DMG 에 서명
 build.sh                     빌드 스크립트
+package.sh                   배포용 DMG 만들기·서명
+release.sh                   버전 올리기, GitHub 릴리스 배포
 ```
 
 설정 초기화: `defaults delete local.alldict.app`
@@ -155,6 +157,13 @@ build.sh                     빌드 스크립트
 ```bash
 ./package.sh --init-key   # 처음 한 번: 서명 키 만들기
 ./package.sh              # dist/AllDict-<버전>.dmg 와 .sha256, .sig 생성
+```
+
+버전을 올리고 배포할 때는 `release.sh` 가 위 과정을 대신합니다.
+
+```bash
+./release.sh bump 1.10.0       # 버전과 빌드 번호를 올리고 package.sh 실행
+./release.sh publish 설명.md   # 커밋된 코드로 다시 패키징해 GitHub 릴리스로 배포 (DMG·.sig·.sha256 첨부)
 ```
 
 - 릴리스 태그는 `v<버전>` 으로 하고, DMG 와 함께 **`.sig` 도 올려야** 합니다. 서명이 없거나 맞지 않으면 앱이 설치 파일을 열지 않습니다.

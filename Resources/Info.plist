@@ -38,5 +38,7 @@
 	<false/>
 	<key>NSSupportsSuddenTermination</key>
 	<false/>
+	<key>UpdatePublicKey</key>
+	<string>8XyqiXu5LVPTqldI4ACm9BWax0RsuaUi4ClAfQfDFIY=</string>
 </dict>
 </plist>

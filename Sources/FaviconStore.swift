@@ -118,6 +118,8 @@ final class FaviconStore {
 
     /// 이보다 큰 응답은 아이콘으로 보지 않는다 (페이지가 정한 주소의 내용을 앱 안에서 해석하므로 크기를 제한)
     private static let maxIconBytes = 1_000_000
+    /// 파일은 작아도 펼치면 메모리를 몇 GB 씩 쓰는 이미지를 막는다
+    private static let maxIconPixels = 2048
 
     private func download(_ url: URL, for site: Site, fallback: URL?) {
         // 페이지 HTML 에 적힌 아이콘 주소가 file: 등이면 로컬 파일을 읽게 되므로 http(s) 만 받는다
@@ -127,7 +129,8 @@ final class FaviconStore {
             let data = statusOK ? data.flatMap { $0.count <= Self.maxIconBytes ? $0 : nil } : nil
             DispatchQueue.main.async {
                 guard let self else { return }
-                if let data, let image = NSImage(data: data), image.isValid {
+                if let data, let image = NSImage(data: data), image.isValid,
+                   image.representations.allSatisfy({ max($0.pixelsWide, $0.pixelsHigh) <= Self.maxIconPixels }) {
                     self.store(image, for: site)
                     self.inFlight.remove(site.id)
                     self.onUpdate?(site.id)

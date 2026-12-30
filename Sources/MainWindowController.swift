@@ -466,6 +466,8 @@ final class MainWindowController: NSWindowController {
         config.applicationNameForUserAgent = "\(AppInfo.safariToken) AllDict/\(AppInfo.version ?? "1.0")"
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.isElementFullscreenEnabled = true
+        // 사용자가 누르지 않았는데 페이지나 광고가 새 창(기본 브라우저)을 열지 못하게 (Safari 와 같음)
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
         return config
     }
 
@@ -544,7 +546,13 @@ final class MainWindowController: NSWindowController {
 
     /// 설정에 따라 기본 브라우저에서 열 링크인지 (다른 사이트로 가는 링크)
     private func shouldOpenInBrowser(_ url: URL, from webView: WKWebView) -> Bool {
-        settings.openExternalLinksInBrowser && !isInternal(url, for: webView)
+        settings.openExternalLinksInBrowser && url.isWebURL && !isInternal(url, for: webView)
+    }
+
+    /// 화면 뒤 탭의 스크립트가 링크를 눌러 브라우저를 여는 것은 무시한다
+    private func openInBrowser(_ url: URL, from webView: WKWebView) {
+        guard let window, window.isVisible, webView === currentWebView else { return }
+        NSWorkspace.shared.open(url)
     }
 
     /// 사용자가 링크를 눌렀을 때 바로 열어도 되는 스킴 (메일·전화는 열린 앱에서 다시 확인한다)
@@ -717,7 +725,7 @@ extension MainWindowController: WKNavigationDelegate {
         // ⌘+클릭은 항상, 다른 사이트로 가는 링크는 설정에 따라 기본 브라우저로
         if navigationAction.navigationType == .linkActivated && isMainFrame,
            (navigationAction.modifierFlags.contains(.command) && url.isWebURL) || shouldOpenInBrowser(url, from: webView) {
-            NSWorkspace.shared.open(url)
+            openInBrowser(url, from: webView)
             return decisionHandler(.cancel)
         }
         decisionHandler(.allow)
@@ -784,14 +792,14 @@ extension MainWindowController: WKUIDelegate {
         switch url.scheme?.lowercased() {
         case "http", "https":
             if shouldOpenInBrowser(url, from: webView) {
-                NSWorkspace.shared.open(url)
+                openInBrowser(url, from: webView)
             } else {
                 webView.load(URLRequest(url: url))
             }
-        case "about", "blob", "data":
-            webView.load(URLRequest(url: url))
-        case "file", "javascript", nil:
-            break                                   // 로컬 파일·스크립트 주소는 열지 않는다
+        case "about", "blob", "data", "file", "javascript", nil:
+            // 로컬 파일·스크립트 주소는 열지 않는다. data: 등은 페이지가 만든 내용이라, 앱이 대신 열어 주면
+            // 가짜 화면을 탭 전체에 띄우지 못하게 하는 WebKit 의 제한을 피해 가게 된다
+            break
         default:
             // 앱 전용 스킴은 페이지 안 링크와 같은 규칙으로
             openExternalApp(url, userClicked: navigationAction.navigationType == .linkActivated,

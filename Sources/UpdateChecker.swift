@@ -121,7 +121,7 @@ final class UpdateChecker: ObservableObject {
     }
 
     /// 응답의 태그(v1.9.1)에서 버전(1.9.1)을 꺼낸다. 숫자와 점이 아니면 nil
-    private static func version(from data: Data?, response: URLResponse?) -> String? {
+    static func version(from data: Data?, response: URLResponse?) -> String? {
         struct Release: Decodable { let tag_name: String }
         guard (response as? HTTPURLResponse)?.statusCode == 200, let data,
               var tag = try? JSONDecoder().decode(Release.self, from: data).tag_name
@@ -140,6 +140,8 @@ final class UpdateChecker: ObservableObject {
     }
 
     private static func numbers(in version: String) -> [Int]? {
+        // 다운로드 주소와 화면에 그대로 쓰므로 짧은 숫자만 받는다 (Int 는 "+1" 도 숫자로 읽는다)
+        guard version.utf8.count <= 20, version.utf8.allSatisfy({ (48...57).contains($0) || $0 == 46 }) else { return nil }
         let parts = version.split(separator: ".", omittingEmptySubsequences: false)
         let numbers = parts.compactMap { Int($0) }
         return numbers.count == parts.count ? numbers : nil

@@ -73,7 +73,7 @@ macOS에 기본으로 있는 Command Line Tools(`swiftc`, `iconutil`, `codesign`
 ## 개인정보
 
 - 앱은 사용자의 아이디·비밀번호나 방문 기록을 수집하거나 외부로 보내지 않습니다. 개발자 서버도 없습니다.
-- 업데이트 확인은 GitHub(`api.github.com`)에서 최신 릴리스 버전을 읽어 옵니다. **업데이트 확인** 버튼을 누를 때만 접속하며, 설정 › 정보에서 자동 확인 주기를 정하면 그 주기로도 확인합니다. 알림 막대의 **내려받기**를 누르면 GitHub 릴리스의 DMG 를 다운로드 폴더에 저장하고, 릴리스의 SHA-256 값과 같은지 확인한 뒤 엽니다. 설치는 직접 합니다.
+- 업데이트 확인은 GitHub(`api.github.com`)에서 최신 릴리스 버전을 읽어 옵니다. **업데이트 확인** 버튼을 누를 때만 접속하며, 설정 › 정보에서 자동 확인 주기를 정하면 그 주기로도 확인합니다. 알림 막대의 **내려받기**를 누르면 GitHub 릴리스의 DMG 를 받아 배포자의 서명(Ed25519)을 앱에 든 공개 키로 확인하고, 맞을 때만 다운로드 폴더에 저장해 엽니다. 그래서 릴리스의 파일이 바꿔치기되어도 앱은 열지 않습니다. 설치는 직접 합니다.
 - 검색창에서 검색한 검색어는 드롭다운에 보여주기 위해 이 Mac 의 앱 설정(`local.alldict.app`)에만 저장합니다. 보관 기간은 설정에서 고를 수 있습니다.
 - 사이트 로그인은 각 사이트와 직접 이루어지며, 쿠키는 macOS WebKit 의 기본 저장소에 이 Mac 에만 저장됩니다.
 - 로그인 유지를 위해 등록된 사이트 도메인의 세션 쿠키만 `~/Library/Application Support/local.alldict.app/session-cookies.plist` 에 본인만 읽을 수 있는 권한(600)으로 저장합니다. 로그아웃하거나 설정에서 로그인 유지를 끄면 지워집니다.
@@ -125,6 +125,7 @@ Sources/
   AboutSettingsView.swift    설정창 '정보' 탭
   UpdateChecker.swift        업데이트 확인 (GitHub 릴리스)
   UpdateDownloader.swift     설치 파일 내려받기·검증
+  UpdateSignature.swift      설치 파일의 서명 확인 (앱과 서명 도구가 함께 사용)
   UpdateBar.swift            사전 화면의 새 버전 알림 막대
   FaviconStore.swift         탭 파비콘 받기·저장
   SessionCookieKeeper.swift  로그인 유지 (세션 쿠키 저장·복원)
@@ -143,6 +144,7 @@ Sources/
   LanguagePreference.swift   웹페이지 한국어 우선 / 재시작
 Resources/Info.plist
 Scripts/make_icon.swift      앱 아이콘을 코드로 생성
+Scripts/sign_update.swift    배포용 DMG 에 서명
 build.sh                     빌드 스크립트
 ```
 
@@ -151,8 +153,12 @@ build.sh                     빌드 스크립트
 ## 배포용 DMG 만들기
 
 ```bash
-./package.sh   # dist/AllDict-<버전>.dmg 와 .sha256 생성
+./package.sh --init-key   # 처음 한 번: 서명 키 만들기
+./package.sh              # dist/AllDict-<버전>.dmg 와 .sha256, .sig 생성
 ```
+
+- 릴리스 태그는 `v<버전>` 으로 하고, DMG 와 함께 **`.sig` 도 올려야** 합니다. 서명이 없거나 맞지 않으면 앱이 설치 파일을 열지 않습니다.
+- 비밀 키는 로그인 키체인의 *AllDict 업데이트 서명 키* 에만 있습니다. GitHub 에 올리지 말고 따로 백업하세요. 잃어버리면 이미 설치된 앱에서는 새 버전을 내려받을 수 없습니다(다운로드 페이지에서 직접 받아야 함).
 
 버전은 `Resources/Info.plist` 의 `CFBundleShortVersionString` 을 따릅니다.
 

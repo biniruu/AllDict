@@ -67,7 +67,8 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 # 4) 로컬 서명(ad-hoc) — 로그인 항목 등록에 필요
 echo "▸ 서명 (ad-hoc)"
-codesign --force --sign - --timestamp=none "$APP"
+# runtime: 다른 프로그램이 앱에 코드를 끼워 넣지(DYLD_INSERT_LIBRARIES 등) 못하게 한다
+codesign --force --sign - --options runtime --timestamp=none "$APP"
 
 rm -f "${BINARIES[@]}"
 echo "✓ 완료: $APP"

@@ -42,6 +42,10 @@ struct UpdateBar: View {
             message("내려받지 못했습니다.")
             Button("다시 시도") { downloader.start() }
             Button("다운로드 페이지 열기") { updates.openDownloadPage() }
+        case .untrusted:
+            // 다운로드 페이지에도 같은 파일이 있으므로 그쪽으로 안내하지 않는다
+            message("배포자의 서명을 확인할 수 없는 버전입니다. 설치하지 마세요.")
+            Button("다시 시도") { downloader.start() }
         }
     }
 
